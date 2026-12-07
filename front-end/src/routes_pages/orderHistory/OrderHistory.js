@@ -422,13 +422,7 @@ const OrderHistory = () => {
     setParams(id);
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-white">
-        <OrderSkeleton />
-      </div>
-    );
-  }
+  if (isLoading) return <OrderSkeleton />;
 
   return (
     <div className="min-h-screen bg-[#F7F8FA] pb-20">
