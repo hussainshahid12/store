@@ -37,6 +37,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import toast, { Toaster } from "@/components/notify/notify";
 import LOGINMODAL from "@/components/login_Modal/LoginModal";
 import Loader from "@/components/loader/Loader";
+import ProductDetailSkeleton from "./ProductDetailSkeleton";
 import ProductReviews, { Stars } from "@/components/reviews/ProductReviews";
 import RelatedCarousel from "@/components/reviews/RelatedCarousel";
 import { productPath } from "@/lib/seo";
@@ -73,7 +74,7 @@ export default function ProductDetail({ slug }) {
   const router = useRouter();
   
   // Cached per product id: revisiting a product is instant
-  const { data: detail } = useGetProductDetailQuery(slug?.id, {
+  const { data: detail, isError, error, refetch } = useGetProductDetailQuery(slug?.id, {
     skip: !slug?.id,
   });
   const product = detail?.result;
@@ -260,7 +261,31 @@ export default function ProductDetail({ slug }) {
     router.push(buyNowPath(item._id, quantity, size));
   };
 
-  if (!product) return <div className="p-20 text-center animate-pulse text-gray-400">Loading Product...</div>;
+  if (!product) {
+    if (isError) {
+      return (
+        <div className="mt-nav flex min-h-[60vh] flex-col items-center justify-center gap-4 px-6 text-center">
+          <h2 className="text-xl font-bold">
+            {error?.status === 404 ? "Product not found" : "Couldn't load this product"}
+          </h2>
+          <p className="text-sm text-zinc-500">
+            {error?.status === 404 ? "It may have been removed." : "Check your connection and try again."}
+          </p>
+          <div className="flex gap-3">
+            {error?.status !== 404 && (
+              <button onClick={refetch} className="rounded-xl bg-primary px-6 py-3 text-xs font-bold uppercase tracking-widest text-white">
+                Retry
+              </button>
+            )}
+            <Link href="/shop" className="rounded-xl border-2 border-zinc-200 px-6 py-3 text-xs font-bold uppercase tracking-widest">
+              Back to shop
+            </Link>
+          </div>
+        </div>
+      );
+    }
+    return <ProductDetailSkeleton />;
+  }
 
   // same cents rule as cart/checkout/order, so the price shown is the price charged
   const pricing = getPricing(product, quantity);

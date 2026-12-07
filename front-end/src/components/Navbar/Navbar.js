@@ -150,9 +150,9 @@ const CartDrawer = memo(({ isOpen, onClose, hasBanner }) => {
       >
         {/* padding (not margin) so the panel never overflows the viewport */}
         <div className="flex flex-col h-full pt-[var(--banner-h,0px)]">
-          <div className="p-5 border-b flex shrink-0 justify-between items-center bg-gray-50">
+          <div className="px-5 py-4 border-b flex shrink-0 justify-between items-center bg-white">
             <h2 className="text-xl font-bold">
-              Shopping Cart
+              Your cart
               {reduxItems.length > 0 && (
                 <span className="ml-2 align-middle rounded-full bg-slate-900 px-2 py-0.5 text-xs font-bold text-white">
                   {reduxItems.reduce((n, i) => n + (i.quantity || 0), 0)}
@@ -180,47 +180,40 @@ const CartDrawer = memo(({ isOpen, onClose, hasBanner }) => {
             )}
           </div>
           {reduxItems.length > 0 && (
-            <div className="shrink-0 p-5 border-t bg-gray-50 space-y-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-              <div className="space-y-1.5 text-sm">
-                <div className="flex justify-between text-gray-500">
-                  <span>Subtotal</span>
-                  <span className="tabular-nums">${totalPrice.toFixed(2)}</span>
-                </div>
+            <div className="shrink-0 px-5 pt-4 border-t bg-white space-y-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <div className="space-y-1 text-sm">
                 {discountAmount > 0 && (
-                  <div className="flex justify-between text-emerald-600 font-medium">
-                    <span>Discount</span>
-                    <span className="tabular-nums">-${discountAmount.toFixed(2)}</span>
-                  </div>
+                  <>
+                    <div className="flex justify-between text-gray-500">
+                      <span>Subtotal</span>
+                      <span className="tabular-nums">${totalPrice.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-emerald-600 font-medium">
+                      <span>You save</span>
+                      <span className="tabular-nums">-${discountAmount.toFixed(2)}</span>
+                    </div>
+                  </>
                 )}
-                <div className="flex justify-between text-gray-500">
-                  <span>Shipping</span>
-                  <span className="font-medium text-emerald-600">Free</span>
-                </div>
-                <div className="flex justify-between items-center pt-1.5 border-t border-gray-200">
+                <div className="flex justify-between items-baseline pt-1">
                   <span className="font-semibold text-gray-900">Total</span>
                   <span className="text-2xl font-black tabular-nums">
                     ${finalPrice.toFixed(2)}
                   </span>
                 </div>
-                {discountAmount > 0 && (
-                  <p className="rounded-lg bg-emerald-50 px-3 py-2 text-center text-xs font-semibold text-emerald-700">
-                    You’re saving ${discountAmount.toFixed(2)} on this order
-                  </p>
-                )}
               </div>
-              <Link
-                href="/cart"
-                onClick={onClose}
-                className="w-full bg-white border-2 border-slate-900 text-slate-900 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 hover:bg-gray-50 transition-all"
-              >
-                <FiEye /> View Full Cart
-              </Link>
               <Link
                 href="/checkout"
                 onClick={onClose}
-                className="w-full bg-slate-900 text-white py-4 rounded-2xl font-bold flex items-center justify-center hover:bg-black shadow-lg shadow-slate-200 transition-all"
+                className="w-full bg-slate-900 text-white py-3.5 rounded-2xl font-bold flex items-center justify-center hover:bg-black shadow-lg shadow-slate-200 transition-all"
               >
-                Proceed to Checkout
+                Checkout
+              </Link>
+              <Link
+                href="/cart"
+                onClick={onClose}
+                className="block text-center text-sm font-semibold text-slate-500 hover:text-slate-900 underline-offset-4 hover:underline"
+              >
+                View full cart
               </Link>
             </div>
           )}

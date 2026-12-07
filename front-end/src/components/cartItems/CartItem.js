@@ -73,7 +73,6 @@ const CartItem = ({
         const line = lineCents(item.price, discountPct, currentItemQty);
         const lineTotal = line.net / 100;
         const lineGross = line.gross / 100;
-        const lineSaved = line.discount / 100;
         const hasDiscount = line.discount > 0;
 
         return (
@@ -84,12 +83,12 @@ const CartItem = ({
             }`}
           >
             {/* Image */}
-            <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
+            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
               <Image
                 src={item.image}
                 alt={item.title}
                 fill
-                sizes="96px"
+                sizes="80px"
                 className="object-contain p-2"
                 priority
               />
@@ -107,14 +106,16 @@ const CartItem = ({
                   <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">
                     {item.title}
                   </h3>
-                  <p className="mt-0.5 text-[11px] font-medium tracking-wide text-slate-400">
-                    SKU {item.productId?.slice(-8).toUpperCase()}
-                    {item.size && (
-                      <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 font-bold text-slate-700">
-                        Size {item.size}
-                      </span>
-                    )}
-                  </p>
+                  {item.size && (
+                    <span className="mt-1 inline-block rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-700">
+                      Size {item.size}
+                    </span>
+                  )}
+                  {currentItemQty > 1 && !isUpdating && (
+                    <p className="mt-0.5 text-[11px] text-slate-400">
+                      ${(lineTotal / currentItemQty).toFixed(2)} each
+                    </p>
+                  )}
                 </div>
 
                 <button
@@ -154,26 +155,17 @@ const CartItem = ({
                 {/* Price: list x qty, what you pay, what you save */}
                 <div className="text-right">
                   {isUpdating ? (
-                    <div className="flex h-12 items-center justify-end gap-1.5 text-primary">
-                      <FiLoader className="animate-spin" size={14} />
-                      <span className="text-[11px] font-bold uppercase">Updating</span>
+                    <div className="flex h-9 items-center justify-end text-slate-400">
+                      <FiLoader className="animate-spin" size={16} />
                     </div>
                   ) : (
                     <>
-                      <p className="text-[11px] text-slate-400">
-                        {currentItemQty} × ${Number(item.price).toFixed(2)}
-                        {hasDiscount && (
-                          <span className="ml-1.5 line-through">${lineGross.toFixed(2)}</span>
-                        )}
-                      </p>
+                      {hasDiscount && (
+                        <p className="text-[11px] text-slate-400 line-through">${lineGross.toFixed(2)}</p>
+                      )}
                       <p className="text-lg font-extrabold leading-tight tabular-nums text-slate-900">
                         ${lineTotal.toFixed(2)}
                       </p>
-                      {hasDiscount && (
-                        <p className="text-[11px] font-semibold text-emerald-600">
-                          You save ${lineSaved.toFixed(2)}
-                        </p>
-                      )}
                     </>
                   )}
                 </div>
