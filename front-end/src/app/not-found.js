@@ -1,90 +1,71 @@
 "use client";
 
 import Link from "next/link";
-import { FiHome, FiArrowLeft } from "react-icons/fi";
-import { motion } from "framer-motion";
+import { FiHome, FiArrowLeft, FiShoppingBag, FiTrendingUp, FiZap, FiHelpCircle } from "react-icons/fi";
+
+const suggestions = [
+  { name: "Shop all", href: "/shop", icon: FiShoppingBag },
+  { name: "Best sellers", href: "/best-sellers", icon: FiTrendingUp },
+  { name: "Today's deals", href: "/todays-deals", icon: FiZap },
+  { name: "Help center", href: "/faq", icon: FiHelpCircle },
+];
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 px-6">
-      <div className="text-center max-w-xl w-full">
-        
-        {/* Animated 404 */}
-        <motion.h1
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 0.1, scale: 1 }}
-          transition={{ duration: 0.6 }}
-          className="text-[10rem] md:text-[12rem] font-black bg-gradient-to-r from-orange-500 to-red-500 bg-clip-text text-transparent select-none"
-        >
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-white px-5 py-16">
+      {/* soft background accents */}
+      <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-orange-100/70 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-rose-100/70 blur-3xl" />
+
+      <div className="relative w-full max-w-xl text-center">
+        <p className="bg-gradient-to-r from-orange-500 to-rose-500 bg-clip-text text-[7rem] font-black leading-none tracking-tighter text-transparent sm:text-[10rem]">
           404
-        </motion.h1>
+        </p>
 
-        {/* Title */}
-        <motion.h2
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="text-3xl md:text-4xl font-bold text-gray-800 -mt-10"
-        >
-          Page Not Found
-        </motion.h2>
+        <h1 className="mt-2 text-2xl font-black tracking-tight text-slate-900 sm:text-4xl">
+          We can&apos;t find that page
+        </h1>
+        <p className="mx-auto mt-3 max-w-md text-sm text-slate-500 sm:text-base">
+          The link may be broken, or the product or page may have been removed.
+          Let&apos;s get you back to shopping.
+        </p>
 
-        {/* Description */}
-        <motion.p
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 0.8, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="text-gray-500 mt-4 text-lg"
-        >
-          Sorry, the page you’re looking for doesn’t exist or has been moved.
-        </motion.p>
-
-        {/* Buttons */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-          className="mt-8 flex flex-col sm:flex-row gap-4 justify-center"
-        >
+        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <Link
             href="/"
-            className="cursor-pointer flex items-center justify-center gap-2 bg-black text-white px-8 py-3 rounded-xl font-semibold hover:bg-gray-900 transition-all shadow-md hover:scale-105"
+            className="flex items-center justify-center gap-2 rounded-full bg-slate-900 px-8 py-3.5 text-sm font-bold text-white shadow-lg shadow-slate-900/10 transition hover:bg-black active:scale-95"
           >
-            <FiHome /> Go Home
+            <FiHome /> Go home
           </Link>
-
           <button
+            type="button"
             onClick={() => window.history.back()}
-            className="cursor-pointer flex items-center justify-center gap-2 border border-gray-300 px-8 py-3 rounded-xl font-semibold text-gray-700 hover:bg-gray-100 transition-all hover:scale-105"
+            className="flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-8 py-3.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50 active:scale-95"
           >
-            <FiArrowLeft /> Go Back
+            <FiArrowLeft /> Go back
           </button>
-        </motion.div>
+        </div>
 
-        {/* Divider */}
-        <div className="mt-12 border-t border-gray-200 pt-6">
-          <p className="text-sm text-gray-400 mb-3">
-            You might be looking for:
+        <div className="mt-12 border-t border-slate-100 pt-8">
+          <p className="mb-4 text-xs font-bold uppercase tracking-widest text-slate-400">
+            Popular right now
           </p>
-
-          {/* Links */}
-          <div className="flex flex-wrap justify-center gap-4">
-            {[
-              { name: "Best Sellers", href: "/best-sellers" },
-              { name: "New Arrivals", href: "/new-arrivals" },
-              { name: "Help Center", href: "/customer-service" },
-            ].map((item, i) => (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {suggestions.map(({ name, href, icon: Icon }) => (
               <Link
-                key={i}
-                href={item.href}
-                className="text-sm font-medium text-orange-500 hover:text-orange-600 hover:underline transition"
+                key={name}
+                href={href}
+                className="group flex flex-col items-center gap-2 rounded-2xl border border-slate-100 bg-white p-4 text-xs font-bold text-slate-700 transition hover:-translate-y-0.5 hover:border-orange-200 hover:shadow-lg hover:shadow-orange-100/60"
               >
-                {item.name}
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-50 text-orange-500 transition group-hover:bg-orange-500 group-hover:text-white">
+                  <Icon size={18} />
+                </span>
+                {name}
               </Link>
             ))}
           </div>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

@@ -3,10 +3,11 @@ import { NextResponse } from "next/server";
 export function middleware(request) {
   const token = request.cookies.get("JWT_Token");
 
-  console.log("TOKEN:", token);
-
   if (!token) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    // remember where the user was heading; Login honours ?redirect=
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("redirect", request.nextUrl.pathname + request.nextUrl.search);
+    return NextResponse.redirect(loginUrl);
   }
 
   return NextResponse.next();

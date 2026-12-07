@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { sizeOptions } from "../utils/productOptions.js";
 
 const productSchema = new mongoose.Schema(
   {
@@ -36,6 +37,25 @@ const productSchema = new mongoose.Schema(
       min: 0,
       max: 5,
       default: 0,
+    },
+
+    reviewCount: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+
+    // lifetime page views (one per visit)
+    views: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
+
+    // optional per-product override; otherwise derived from the category
+    sizes: {
+      type: [String],
+      default: undefined,
     },
 
     stock: {
@@ -95,6 +115,15 @@ const productSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+// Every API response carries the size options (derived from category when the
+// product has no explicit list), so cards, quick view and detail all agree.
+productSchema.set("toJSON", {
+  transform: (doc, ret) => {
+    ret.sizes = sizeOptions(ret).sizes;
+    return ret;
+  },
+});
 
 let product = mongoose.model("Product", productSchema);
 export default product;

@@ -1,66 +1,108 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, useMemo } from "react";
+import Image from "next/image";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useForm } from "react-hook-form";
 import {
   HiOutlineChevronLeft,
+  HiOutlineChevronDown,
   HiOutlineShieldCheck,
-  HiOutlineCreditCard,
-  HiOutlineCash,
+  // HiOutlineCreditCard,   // Card payment is switched off (see paymentMethods below)
   HiExclamationCircle,
   HiOutlineTruck,
+  HiOutlineLockClosed,
+  HiOutlineLocationMarker,
+  HiOutlineRefresh,
+  HiOutlineMail,
+  HiOutlinePhone,
+  HiOutlineUser,
+  HiOutlineHome,
+  HiOutlineOfficeBuilding,
+  HiOutlineShoppingBag,
+  HiArrowRight,
+  HiCheck,
 } from "react-icons/hi";
 import { useRouter } from "next/navigation";
-import { useDispatch, useSelector } from "react-redux";
 import {
-  fetchBuyNowItem,
-  fetchCreateOrder,
-  fetchMyOrderAddress,
-} from "../../../lib/features/orderSlice/orderSlice";
-import { fetchCartItems } from "../../../lib/features/cartSlice/cart";
-import Loader from "@/components/loader/Loader";
-import Footer from "@/components/footer/Footer";
+  useBuyNowQuery,
+  useCreateOrderMutation,
+  useGetCartQuery,
+  useGetOrderAddressesQuery,
+} from "../../../lib/api/apiSlice";
+import toast from "@/components/notify/notify";
+import { buyNowPath } from "@/lib/checkoutUrl";
+import CouponBox, { clearStoredCoupon } from "@/components/coupon/CouponBox";
+import { toCents, fromCents, lineCents, money } from "../../../utils/pricing/pricing";
+import decode from "../../../utils/tokenDecoded/decoded";
 import CheckoutSkeleton from "@/components/skeletonLoader/CheckoutSkeleton";
-import { resetOrder } from "../../../lib/features/orderSlice/orderSlice";
 
-export default function Checkout() {
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_RE = /^((\+92)|(0092))?3\d{9}$|^03\d{9}$/;
+
+// Card payments are not wired up yet, so the option is commented out.
+// Re-enable it (and import HiOutlineCreditCard above) once a card gateway exists.
+const paymentMethods = [
+  { id: "pay-cash", value: "Cash", label: "Cash on delivery", hint: "pay the courier when your order arrives" },
+  // { id: "pay-card", value: "Card", label: "Credit / debit card", hint: "secure online payment" },
+];
+
+export default function Checkout({ buyNowId } = {}) {
   const router = useRouter();
-  const dispatch = useDispatch();
+  // Checkout mode comes from the URL (read on the client only)
+  const [checkoutParams, setCheckoutParams] = useState(null);
+  const isBuyNow = checkoutParams?.mode === "buy-now";
+  const redirectedRef = useRef(false);
+  const prefilledRef = useRef(false);
 
-  // Redux State
-  const orderData = useSelector((state) => state?.orderSlice.order);
-  const cartData = useSelector((state) => state?.cartSlice?.items?.cart || {});
+  const { data: cartResp, isLoading: isCartLoading } = useGetCartQuery(
+    undefined,
+    { skip: !checkoutParams || isBuyNow },
+  );
+  const { data: orderData, isLoading: isBuyNowLoading } = useBuyNowQuery(
+    { id: checkoutParams?.productId, qty: checkoutParams?.quantity, size: checkoutParams?.size },
+    { skip: !isBuyNow || !checkoutParams?.productId },
+  );
+  const { data: addressData } = useGetOrderAddressesQuery();
+  const [createOrder] = useCreateOrderMutation();
+
+  const cartData = cartResp?.cart || {};
   const cartItems = cartData?.items || [];
-  const isOrderLoading = useSelector((state) => state?.orderSlice.isLoading);
-  const isCartLoading = useSelector((state) => state?.cartSlice?.isLoading);
-  const savedAddresses = useSelector(
-    (state) => state?.orderSlice.address || [],
+  const isOrderLoading = isBuyNow && isBuyNowLoading;
+  const savedAddresses = useMemo(
+    () => (Array.isArray(addressData) ? addressData : []),
+    [addressData],
   );
 
-  const displayItems =
-    orderData?.items?.length > 0 ? orderData.items : cartItems;
+  const displayItems = orderData?.items?.length > 0 ? orderData.items : cartItems;
   const displayTotals = orderData?.items?.length > 0 ? orderData : cartData;
+
+  // ---- coupon (preview only; redeemed when the order is placed) ----
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const baseNet = Number(displayTotals?.finalPrice) || 0;
+  // a coupon computed for a different order value is stale: ignore it
+  const coupon = appliedCoupon && appliedCoupon.base === baseNet ? appliedCoupon : null;
+  const couponDiscount = coupon?.discount || 0;
+  const payable = fromCents(toCents(baseNet) - toCents(couponDiscount));
 
   const [selectedAddressIndex, setSelectedAddressIndex] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showSummary, setShowSummary] = useState(false); // mobile only
 
-  useEffect(() => {
-    dispatch(resetOrder());
-  }, []);
-
-  // Memoize unique addresses
+  // Unique saved addresses (newest first, as the API returns them)
   const uniqueAddresses = useMemo(() => {
-    return savedAddresses.filter(
-      (item, index, self) =>
-        index ===
-        self.findIndex(
-          (t) =>
-            (t.address?.address || t.address) ===
-              (item.address?.address || item.address) &&
-            t.address?.city === item.address?.city,
-        ),
-    );
+    const norm = (v) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+    const keyOf = (item) => {
+      const d = item?.address && typeof item.address === "object" ? item.address : item || {};
+      return [d.address || d.full, d.city, d.phone, d.firstName || d.first, d.lastName || d.last].map(norm).join("|");
+    };
+    const seen = new Set();
+    return savedAddresses.filter((item) => {
+      const k = keyOf(item);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
   }, [savedAddresses]);
 
   const {
@@ -71,68 +113,86 @@ export default function Checkout() {
     watch,
     formState: { errors },
   } = useForm({
+    mode: "onTouched",
     defaultValues: {
-      address: {
-        firstName: "",
-        lastName: "",
-        phone: "",
-        address: "",
-        city: "",
-        email: "",
-      },
-      paymentMethod: "",
+      address: { firstName: "", lastName: "", phone: "", address: "", city: "", email: "" },
+      paymentMethod: "Cash", // the only option for now
     },
   });
 
-  const selectedPayment = watch("paymentMethod");
+  const values = watch("address");
 
   useEffect(() => {
-    if (savedAddresses.length === 0) dispatch(fetchMyOrderAddress());
-  }, [dispatch, savedAddresses.length]);
+    const q = new URLSearchParams(window.location.search);
 
+    // /checkout/buy-now/<id>?qty=2&size=M
+    if (buyNowId) {
+      const qty = Math.max(1, parseInt(q.get("qty") || q.get("quantity"), 10) || 1);
+      return setCheckoutParams({ mode: "buy-now", productId: buyNowId, quantity: String(qty), size: q.get("size") });
+    }
+
+    // old links: /checkout?mode=buy-now&productId=..&quantity=..  ->  clean URL
+    if (q.get("mode") === "buy-now") {
+      const id = q.get("productId");
+      if (!id) return router.replace("/");
+      return router.replace(buyNowPath(id, q.get("quantity"), q.get("size")));
+    }
+
+    setCheckoutParams({ mode: "cart" });
+  }, [router, buyNowId]);
+
+  // Cart mode: if the cart is empty after the first load, go home (once)
   useEffect(() => {
-    const initializeCheckout = async () => {
-      const params = new URLSearchParams(window.location.search);
-      const mode = params.get("mode");
-      const productId = params.get("productId");
-      const quantity = params.get("quantity");
+    if (!checkoutParams || isBuyNow || isCartLoading || redirectedRef.current) return;
+    redirectedRef.current = true;
+    if (cartItems.length === 0) router.replace("/");
+  }, [checkoutParams, isBuyNow, isCartLoading, cartItems.length, router]);
 
-      if (mode === "buy-now") {
-        console.log("doen..");
-        if (!productId) return router.replace("/");
-        dispatch(fetchBuyNowItem({ id: productId, qty: quantity }));
-      } else {
-        if (cartItems.length === 0) {
-          console.log("doen");
-          const result = await dispatch(fetchCartItems());
-          const items = result.payload?.cart?.items || [];
-          if (items.length === 0) router.replace("/");
-        }
-      }
-    };
-    initializeCheckout();
-  }, [dispatch, router]);
+  const fillAddress = (data) => {
+    setValue("address.firstName", data.firstName || data.first || "");
+    setValue("address.lastName", data.lastName || data.last || "");
+    setValue("address.address", data.address || data.full || "");
+    setValue("address.city", data.city || "");
+    setValue("address.phone", data.phone || "");
+    setValue("address.email", data.email || "");
+  };
+
+  // Returning customer: pre-fill their last address.
+  // New customer: pre-fill what we know from their account (name + email).
+  useEffect(() => {
+    if (prefilledRef.current || !checkoutParams || addressData === undefined) return;
+    prefilledRef.current = true;
+
+    const last = uniqueAddresses[0];
+    if (last) {
+      fillAddress(last.address || last);
+      setSelectedAddressIndex(savedAddresses.indexOf(last));
+      trigger(["address"]);
+      return;
+    }
+    const me = decode(localStorage.getItem("isAuth"));
+    if (me) {
+      const [first, ...rest] = String(me.fullName || "").trim().split(/\s+/);
+      if (first) setValue("address.firstName", first);
+      if (rest.length) setValue("address.lastName", rest.join(" "));
+      if (me.email) setValue("address.email", me.email);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkoutParams, addressData, uniqueAddresses]);
 
   const handleSelectAddress = (item) => {
-    const originalIndex = savedAddresses.indexOf(item);
-    setSelectedAddressIndex(originalIndex);
+    setSelectedAddressIndex(savedAddresses.indexOf(item));
+    fillAddress(item.address || item);
+    trigger(["address"]);
+  };
 
-    const data = item.address || item;
-    setValue("address.firstName", data.firstName || data.first);
-    setValue("address.lastName", data.lastName || data.last);
-    setValue("address.address", data.address || data.full);
-    setValue("address.city", data.city);
-    setValue("address.phone", data.phone);
-    setValue("address.email", data.email);
-    trigger("address");
+  // scroll to the first problem when the order can't be placed yet
+  const onInvalid = () => {
+    document.querySelector("[aria-invalid='true']")?.scrollIntoView({ behavior: "smooth", block: "center" });
   };
 
   const onPlaceOrder = async (data) => {
-    const params = new URLSearchParams(window.location.search);
-    const mode = params.get("mode") || "cart";
-    const productId = params.get("productId");
-    const quantity = params.get("quantity");
-
+    const { mode, productId, quantity, size } = checkoutParams;
     setIsSubmitting(true);
 
     const orderPayload = {
@@ -140,418 +200,345 @@ export default function Checkout() {
       paymentMethod: data.paymentMethod,
       productId: mode === "buy-now" ? productId : undefined,
       quantity: mode === "buy-now" ? quantity : undefined,
+      size: mode === "buy-now" ? size || undefined : undefined,
+      couponCode: coupon?.code,
       mode,
     };
 
-    let res = await dispatch(fetchCreateOrder(orderPayload));
-
-    if (res.meta.requestStatus === "fulfilled") {
-      const audio = new Audio(
-        "https://assets.mixkit.co/active_storage/sfx/2013/2013-preview.mp3",
-      );
-      try {
-        await audio.play();
-      } catch (err) {}
-
-      setTimeout(() => {
-        setIsSubmitting(false);
-        router.push(`/success?order_id=${res.payload.order._id}`);
-      }, 2000);
-    } else {
+    try {
+      const res = await createOrder(orderPayload).unwrap();
+      clearStoredCoupon();
+      router.push(`/success?order_id=${res.order._id}`);
+    } catch (err) {
       setIsSubmitting(false);
-      console.error("Order Failed:", res.payload);
+      const msg = typeof err === "string" ? err : "Could not place your order";
+      toast.error(msg);
+      if (/coupon/i.test(msg)) { setAppliedCoupon(null); clearStoredCoupon(); }
     }
   };
 
-  // if (isOrderLoading || isCartLoading) return <Loader />;
-  if (isOrderLoading || isCartLoading) return <CheckoutSkeleton />;
-
+  if (!checkoutParams || isOrderLoading || isCartLoading) return <CheckoutSkeleton />;
   if (displayItems.length === 0) return null;
 
-  const inputStyles = (error) => `
-    w-full px-4 py-3 rounded-xl border transition-all duration-200 outline-none text-sm
-    ${error ? "border-red-500 bg-red-50/30" : "border-gray-200 focus:border-black focus:ring-4 focus:ring-gray-100"}
-  `;
+  const itemCount = displayItems.reduce((n, i) => n + (Number(i.quantity) || 0), 0);
+  const discountAmount = Number(displayTotals?.discountAmount || 0);
+  const totalSaved = discountAmount + couponDiscount;
+  const backHref = isBuyNow ? null : "/cart";
 
-  const backHandler = () => {
-    router.back();
-  };
   return (
-    <>
-      <div className="min-h-screen bg-white text-slate-900 px-2 lg:px-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 lg:py-16">
-          <div className="flex justify-between items-center mb-12">
-            <div>
-              <div
-                className="cursor-pointer group  inline-flex items-center gap-2 text-sm font-medium text-gray-400 hover:text-black transition-colors"
-                onClick={backHandler}
-              >
-                <HiOutlineChevronLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" />{" "}
-                Back
-              </div>
-              <h1 className="text-4xl font-bold mt-4 tracking-tight">
-                Checkout.
-              </h1>
-            </div>
+    <div className="min-h-screen bg-[#f3f4f7] text-slate-900">
+      {/* ===== Header: brand ===== */}
+      <header className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+          <Link href="/" aria-label="Pak Bazar home" className="flex items-center gap-1.5 text-xl font-extrabold tracking-tight">
+            <span className="rounded-lg bg-primary px-2 py-0.5">Pak</span>
+            <span>Bazar</span>
+          </Link>
+
+          <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+            <HiOutlineLockClosed className="h-4 w-4" /> <span className="hidden sm:inline">Secure checkout</span>
+          </span>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-6xl px-4 pb-32 pt-6 sm:px-6 lg:pb-14 lg:pt-10">
+        {/* Title row */}
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-3 lg:mb-8">
+          <div>
+            {backHref ? (
+              <Link href={backHref} className="group inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-black">
+                <HiOutlineChevronLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" /> Back to cart
+              </Link>
+            ) : (
+              <button type="button" onClick={() => router.back()} className="group inline-flex items-center gap-1 text-sm font-semibold text-slate-500 hover:text-black">
+                <HiOutlineChevronLeft className="h-4 w-4 transition-transform group-hover:-translate-x-1" /> Back
+              </button>
+            )}
+            <h1 className="mt-2 font-display text-3xl font-extrabold tracking-tight lg:text-4xl">Checkout</h1>
+            <p className="mt-1 text-sm text-slate-500">Just a few details and your order is on its way.</p>
           </div>
+        </div>
 
-          <form
-            onSubmit={handleSubmit(onPlaceOrder)}
-            className="grid grid-cols-1 lg:grid-cols-12 gap-16 items-start"
-          >
-            <div className="lg:col-span-7 space-y-12">
-              <section>
-                <div className="flex items-center gap-3 mb-8">
-                  <HiOutlineTruck className="w-6 h-6 text-black" />
-                  <h2 className="text-xl font-bold">Shipping Information</h2>
-                </div>
-
-                <div className="grid grid-cols-2 gap-x-4 gap-y-6">
-                  <div className="col-span-1">
-                    <label className="text-[11px] font-bold uppercase text-slate-400 mb-2 block tracking-tight">
-                      First Name
-                    </label>
-                    <input
-                      {...register("address.firstName", {
-                        required: "first name is required",
-                      })}
-                      placeholder="John"
-                      className={inputStyles(errors.address?.firstName)}
-                    />
-
-                    {errors.address?.firstName && (
-                      <p className="text-[10px] text-red-500 font-bold mt-1 uppercase">
-                        {errors.address.firstName.message}
-                      </p>
-                    )}
-                  </div>
-                  <div className="col-span-1">
-                    <label className="text-[11px] font-bold uppercase text-slate-400 mb-2 block tracking-tight">
-                      Last Name
-                    </label>
-                    <input
-                      {...register("address.lastName", {
-                        required: "last name is required",
-                      })}
-                      placeholder="Doe"
-                      className={inputStyles(errors.address?.lastName)}
-                    />
-                    {errors.address?.lastName && (
-                      <p className="text-[10px] text-red-500 font-bold mt-1 uppercase">
-                        {errors.address.lastName.message}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Phone Number Field with Pakistani Validation */}
-                  <div className="col-span-2">
-                    <label className="text-[11px] font-bold uppercase text-slate-400 mb-2 block tracking-tight">
-                      Phone Number
-                    </label>
-                    <input
-                      {...register("address.phone", {
-                        required: "Phone number is required",
-                        pattern: {
-                          value: /^((\+92)|(0092))?3\d{9}$|^03\d{9}$/,
-                          message: "Use format: 03xxxxxxxxx or +923xxxxxxxxx",
-                        },
-                      })}
-                      placeholder="03001234567"
-                      className={inputStyles(errors.address?.phone)}
-                    />
-                    {errors.address?.phone && (
-                      <p className="text-[10px] text-red-500 font-bold mt-1 uppercase">
-                        {errors.address.phone.message}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="col-span-2">
-                    <label className="text-[11px] font-bold uppercase text-slate-400 mb-2 block tracking-tight">
-                      Email Address
-                    </label>
-                    <input
-                      {...register("address.email", {
-                        required: "Email is required",
-                        pattern: {
-                          value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                          message: "Invalid email address",
-                        },
-                      })}
-                      placeholder="john@example.com"
-                      className={inputStyles(errors.address?.email)}
-                    />
-                    {errors.address?.email && (
-                      <p className="text-[10px] text-red-500 font-bold mt-1 uppercase">
-                        {errors.address.email.message}
-                      </p>
-                    )}
-                  </div>
-                  <div className="col-span-2">
-                    <label className="text-[11px] font-bold uppercase text-slate-400 mb-2 block tracking-tight">
-                      Street Address
-                    </label>
-                    <input
-                      {...register("address.address", {
-                        required: "street address is required",
-                      })}
-                      placeholder="123 Modern Street"
-                      className={inputStyles(errors.address?.address)}
-                    />
-                    {errors.address?.address && (
-                      <p className="text-[10px] text-red-500 font-bold mt-1 uppercase">
-                        {errors.address.address.message}
-                      </p>
-                    )}
-                  </div>
-                  <div className="col-span-2">
-                    <label className="text-[11px] font-bold uppercase text-slate-400 mb-2 block tracking-tight">
-                      City
-                    </label>
-                    <input
-                      {...register("address.city", {
-                        required: "city is required",
-                      })}
-                      placeholder="New York"
-                      className={inputStyles(errors.address?.city)}
-                    />
-                    {errors.address?.city && (
-                      <p className="text-[10px] text-red-500 font-bold mt-1 uppercase">
-                        {errors.address.city.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {uniqueAddresses.length > 0 && (
-                  <div className="mt-10">
-                    <div className="flex items-center justify-between mb-4">
-                      <span className="text-[11px] font-bold uppercase text-slate-400 tracking-wider">
-                        Deliver to a saved address
-                      </span>
-                      <span className="text-[10px] bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded-md font-bold">
-                        {uniqueAddresses.length} Found
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {uniqueAddresses.map((item, i) => {
-                        const isSelected =
-                          selectedAddressIndex === savedAddresses.indexOf(item);
-                        const data = item.address || item;
-
-                        return (
-                          <button
-                            key={i}
-                            type="button"
-                            onClick={() => handleSelectAddress(item)}
-                            className={`relative flex flex-col items-start p-5 rounded-2xl border-2 text-left transition-all duration-300 ${
-                              isSelected
-                                ? "border-emerald-500 bg-emerald-50/30 shadow-md ring-4 ring-emerald-500/10 scale-[1.01]"
-                                : "border-slate-100 bg-slate-50/50 hover:border-slate-200 hover:bg-white"
-                            }`}
-                          >
-                            <div
-                              className={`absolute top-4 right-4 w-6 h-6 rounded-full flex items-center justify-center transition-all duration-500 ${
-                                isSelected
-                                  ? "bg-emerald-500 scale-110 rotate-0 opacity-100"
-                                  : "bg-slate-200 scale-75 rotate-45 opacity-0"
-                              }`}
-                            >
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                className="h-4 w-4 text-white"
-                                fill="none"
-                                viewBox="0 0 24 24"
-                                stroke="currentColor"
-                                strokeWidth={3}
-                              >
-                                <path
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  d="M5 13l4 4L19 7"
-                                />
-                              </svg>
-                            </div>
-
-                            <p
-                              className={`text-[10px] font-black uppercase mb-1 tracking-widest ${
-                                isSelected
-                                  ? "text-emerald-600"
-                                  : "text-slate-400"
-                              }`}
-                            >
-                              {data.city}
-                            </p>
-
-                            <p
-                              className={`text-sm font-bold line-clamp-1 pr-8 transition-colors ${
-                                isSelected
-                                  ? "text-emerald-900"
-                                  : "text-slate-800"
-                              }`}
-                            >
-                              {data.address || data.full}
-                            </p>
-
-                            <p
-                              className={`text-xs mt-1 transition-colors ${
-                                isSelected
-                                  ? "text-emerald-700/70"
-                                  : "text-slate-500"
-                              }`}
-                            >
-                              {data.firstName} {data.lastName}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </section>
-
-              <section className="pt-12 border-t border-slate-100">
-                <div className="flex items-center gap-3 mb-8">
-                  <HiOutlineCreditCard className="w-6 h-6 text-black" />
-                  <h2 className="text-xl font-bold">Payment Method</h2>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {[
-                    {
-                      id: "pay-cash",
-                      value: "Cash",
-                      icon: HiOutlineCash,
-                      label: "Cash on Delivery",
-                    },
-                    {
-                      id: "pay-card",
-                      value: "Card",
-                      icon: HiOutlineCreditCard,
-                      label: "Credit Card",
-                    },
-                  ].map((method) => (
-                    <label
-                      key={method.id}
-                      htmlFor={method.id}
-                      className={`
-                    relative flex items-center justify-between p-6 rounded-2xl border-2 cursor-pointer transition-all
-                    ${selectedPayment === method.value ? "border-black bg-slate-50 ring-4 ring-slate-100" : "border-slate-100 hover:border-slate-200"}
-                    ${errors.paymentMethod ? "border-red-200" : ""}
-                  `}
-                    >
-                      <div className="flex items-center gap-4">
-                        <method.icon className="w-6 h-6" />
-                        <span className="font-bold text-sm tracking-tight">
-                          {method.label}
-                        </span>
-                      </div>
-                      <input
-                        type="radio"
-                        value={method.value}
-                        {...register("paymentMethod", {
-                          required: "Please select a payment method",
-                        })}
-                        id={method.id}
-                        className="w-4 h-4 accent-black"
-                      />
-                    </label>
-                  ))}
-                </div>
-
-                {errors.paymentMethod && (
-                  <div className="mt-4 flex items-center gap-2 text-red-500 bg-red-50 p-3 rounded-xl border border-red-100">
-                    <HiExclamationCircle className="w-5 h-5" />
-                    <span className="text-xs font-bold uppercase tracking-wide">
-                      {errors.paymentMethod.message}
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
+          {/* ================= SUMMARY (top on mobile, right on desktop) ================= */}
+          <aside className="order-first lg:order-last lg:col-span-5 lg:sticky lg:top-6">
+            <div className="overflow-hidden rounded-3xl bg-white shadow-[0_8px_30px_rgba(15,23,42,0.07)]">
+              {/* orange total banner (also the mobile toggle) */}
+              <button
+                type="button"
+                onClick={() => setShowSummary((v) => !v)}
+                aria-expanded={showSummary}
+                className="flex w-full items-center justify-between gap-4 bg-gradient-to-br from-primary to-primary-dark px-6 py-5 text-left text-white lg:cursor-default"
+              >
+                <span>
+                  <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-white/80">
+                    <HiOutlineShoppingBag className="h-4 w-4" /> Your order · {itemCount} item{itemCount === 1 ? "" : "s"}
+                  </span>
+                  <span className="mt-1 block font-display text-3xl font-extrabold tabular-nums">{money(payable)}</span>
+                  {totalSaved > 0 && (
+                    <span className="mt-2 inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-bold">
+                      You&apos;re saving {money(totalSaved)}
                     </span>
-                  </div>
-                )}
-              </section>
-            </div>
+                  )}
+                </span>
+                <HiOutlineChevronDown className={`h-6 w-6 shrink-0 transition-transform lg:hidden ${showSummary ? "rotate-180" : ""}`} />
+              </button>
 
-            <aside className="lg:col-span-5 lg:sticky lg:top-12">
-              <div className="bg-slate-50 rounded-[2.5rem] p-8 lg:p-12 border border-slate-100">
-                <h3 className="text-xl font-bold mb-8">Order Summary</h3>
+              <div className={`${showSummary ? "block" : "hidden"} p-6 lg:block`}>
+                <ul className="custom-scrollbar max-h-[300px] space-y-4 overflow-y-auto pr-1">
+                  {displayItems.map((item, i) => {
+                    const line = lineCents(item.price, item.discountPercent, item.quantity);
+                    return (
+                      <li key={`${item.productId}-${item.size || ""}-${i}`} className="flex items-center gap-4">
+                        <div className="relative h-[72px] w-[72px] shrink-0">
+                          <div className="absolute inset-0 overflow-hidden rounded-2xl bg-slate-100">
+                            <Image src={item.image} alt={item.title} fill sizes="72px" className="object-cover" />
+                          </div>
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 text-sm font-semibold leading-snug">{item.title}</p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">Qty {item.quantity}</span>
+                            {item.size && <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">Size {item.size}</span>}
+                          </div>
+                        </div>
+                        <div className="text-right text-sm font-bold tabular-nums">
+                          {money(fromCents(line.net))}
+                          {line.discount > 0 && <p className="text-[11px] font-medium text-slate-400 line-through">{money(fromCents(line.gross))}</p>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
 
-                <div className="space-y-6 max-h-[300px] overflow-y-auto custom-scrollbar mb-8 pr-2">
-                  {displayItems.map((item, i) => (
-                    <div key={i} className="flex gap-4">
-                      <div className="w-20 h-20 bg-white rounded-2xl border border-slate-200 overflow-hidden flex-shrink-0">
-                        <img
-                          src={item.image}
-                          alt={item.title}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <div className="flex-grow flex flex-col justify-center">
-                        <h4 className="font-bold text-sm line-clamp-1">
-                          {item.title}
-                        </h4>
-                        <p className="text-xs font-medium text-slate-400 mt-1">
-                          Quantity: {item.quantity}
-                        </p>
-                        <p className="text-sm font-bold mt-1">
-                          ${item.price?.toFixed(2)}
-                        </p>
-                      </div>
-                    </div>
-                  ))}
+                {/* coupon "ticket" */}
+                <div className="my-6 rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-4">
+                  <CouponBox
+                    mode={isBuyNow ? "buy-now" : "cart"}
+                    productId={checkoutParams?.productId}
+                    quantity={checkoutParams?.quantity}
+                    baseNet={baseNet}
+                    coupon={coupon}
+                    onChange={setAppliedCoupon}
+                  />
                 </div>
 
-                <div className="space-y-4 border-t border-slate-200 pt-8">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-500 font-medium">Subtotal</span>
-                    <span className="font-bold">
-                      ${displayTotals?.totalPrice?.toFixed(2)}
-                    </span>
+                <dl className="space-y-3 text-sm">
+                  <div className="flex justify-between">
+                    <dt className="text-slate-500">Subtotal</dt>
+                    <dd className="font-semibold tabular-nums">{money(displayTotals?.totalPrice || 0)}</dd>
                   </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-500 font-medium">Shipping</span>
-                    <span className="font-bold text-green-600 tracking-wide uppercase text-[10px]">
-                      Free
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-slate-500 font-medium">Discount</span>
-                    <span className="font-bold text-red-500">
-                      -${displayTotals?.discountAmount?.toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-end pt-4">
-                    <span className="text-lg font-bold">Total</span>
-                    <div className="text-right">
-                      <p className="text-3xl font-black tracking-tighter">
-                        ${displayTotals?.finalPrice?.toFixed(2)}
-                      </p>
-                      <p className="text-[10px] text-slate-400 font-bold uppercase mt-1">
-                        Including VAT
-                      </p>
+                  {discountAmount > 0 && (
+                    <div className="flex justify-between">
+                      <dt className="text-slate-500">Product discounts</dt>
+                      <dd className="font-semibold tabular-nums text-emerald-600">-{money(discountAmount)}</dd>
                     </div>
+                  )}
+                  {coupon && (
+                    <div className="flex justify-between">
+                      <dt className="text-slate-500">Coupon · {coupon.code}</dt>
+                      <dd className="font-semibold tabular-nums text-emerald-600">-{money(coupon.discount)}</dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <dt className="text-slate-500">Delivery</dt>
+                    <dd className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-emerald-600">Free</dd>
                   </div>
-                </div>
+                  <div className="flex items-end justify-between border-t border-slate-100 pt-4">
+                    <dt className="text-base font-bold">Total</dt>
+                    <dd className="font-display text-2xl font-extrabold tabular-nums">{money(payable)}</dd>
+                  </div>
+                </dl>
 
+                {/* desktop action lives here, right under the total */}
                 <button
                   type="submit"
+                  form="checkout-form"
                   disabled={isSubmitting}
-                  className={`w-full mt-10 py-5 rounded-2xl font-bold text-sm tracking-widest uppercase transition-all duration-300 shadow-xl
-                  ${isSubmitting ? "bg-slate-300 cursor-not-allowed" : "bg-black text-white hover:bg-slate-800 hover:scale-[1.02] active:scale-[0.98] shadow-black/20"}
-                `}
+                  className={`mt-6 hidden w-full items-center justify-center gap-2 rounded-2xl py-4 text-sm font-bold uppercase tracking-widest text-white shadow-lg transition lg:flex ${
+                    isSubmitting ? "cursor-not-allowed bg-slate-300 shadow-none" : "bg-gradient-to-r from-primary to-primary-dark shadow-primary/30 hover:brightness-105 active:scale-[0.99]"
+                  }`}
                 >
-                  {isSubmitting ? "processing..." : "Place Order"}
+                  {isSubmitting ? "Placing your order…" : <>Place order <HiArrowRight className="h-4 w-4" /></>}
                 </button>
 
-                <div className="mt-6 flex items-center justify-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                  <HiOutlineShieldCheck className="w-4 h-4 text-emerald-500" />
-                  Guaranteed Safe Checkout
+                <div className="mt-6 grid grid-cols-3 gap-2 text-center text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                  <span className="flex flex-col items-center gap-1.5"><HiOutlineShieldCheck className="h-5 w-5 text-emerald-500" />Secure</span>
+                  <span className="flex flex-col items-center gap-1.5"><HiOutlineTruck className="h-5 w-5 text-emerald-500" />Free delivery</span>
+                  <span className="flex flex-col items-center gap-1.5"><HiOutlineRefresh className="h-5 w-5 text-emerald-500" />Easy returns</span>
                 </div>
               </div>
-            </aside>
+            </div>
+          </aside>
+
+          {/* ================= FORM CARDS ================= */}
+          <form
+            id="checkout-form"
+            noValidate
+            onSubmit={handleSubmit(onPlaceOrder, onInvalid)}
+            className="space-y-6 lg:col-span-7"
+          >
+            {/* Saved addresses */}
+            {uniqueAddresses.length > 0 && (
+              <div>
+                <p className="mb-2 text-sm font-semibold text-slate-700">Saved addresses</p>
+                <div className="space-y-2">
+                  {uniqueAddresses.map((item, i) => {
+                    const data = item.address || item;
+                    const selected = selectedAddressIndex === savedAddresses.indexOf(item);
+                    return (
+                      <button
+                        key={i}
+                        type="button"
+                        onClick={() => handleSelectAddress(item)}
+                        aria-pressed={selected}
+                        className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition ${
+                          selected ? "border-primary bg-primary-soft" : "border-slate-200 bg-white hover:border-slate-400"
+                        }`}
+                      >
+                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-primary bg-primary text-white" : "border-slate-300"}`}>
+                          {selected && <HiCheck className="h-2.5 w-2.5" />}
+                        </span>
+                        <span className="min-w-0 truncate">
+                          <span className="font-semibold">{data.address || data.full}</span>
+                          <span className="text-slate-500">, {data.city}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Contact + delivery */}
+            <Card icon={HiOutlineTruck} tint="from-primary to-primary-dark" title="Delivery details" sub="Where should we send your order?">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-5">
+                <Field label="First name" icon={HiOutlineUser} error={errors.address?.firstName} half>
+                  <input id="firstName" autoComplete="given-name" placeholder="John" aria-invalid={!!errors.address?.firstName} className={inputCls(errors.address?.firstName)}
+                    {...register("address.firstName", { required: "Enter a first name" })} />
+                </Field>
+                <Field label="Last name" icon={HiOutlineUser} error={errors.address?.lastName} half>
+                  <input id="lastName" autoComplete="family-name" placeholder="Doe" aria-invalid={!!errors.address?.lastName} className={inputCls(errors.address?.lastName)}
+                    {...register("address.lastName", { required: "Enter a last name" })} />
+                </Field>
+                <Field label="Email" icon={HiOutlineMail} error={errors.address?.email} half>
+                  <input id="email" type="email" inputMode="email" autoComplete="email" placeholder="john@example.com" aria-invalid={!!errors.address?.email} className={inputCls(errors.address?.email)}
+                    {...register("address.email", { required: "Enter your email", pattern: { value: EMAIL_RE, message: "That email doesn't look right" } })} />
+                </Field>
+                <Field label="Mobile number" icon={HiOutlinePhone} error={errors.address?.phone} hint="e.g. 03001234567" half>
+                  <input id="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="03001234567" aria-invalid={!!errors.address?.phone} className={inputCls(errors.address?.phone)}
+                    {...register("address.phone", { required: "Enter your mobile number", pattern: { value: PHONE_RE, message: "Use 03xxxxxxxxx or +923xxxxxxxxx" } })} />
+                </Field>
+                <Field label="Address" icon={HiOutlineHome} error={errors.address?.address} hint="House, street, area">
+                  <input id="street" autoComplete="street-address" placeholder="House 12, Street 4, Gulberg" aria-invalid={!!errors.address?.address} className={inputCls(errors.address?.address)}
+                    {...register("address.address", { required: "Enter your delivery address" })} />
+                </Field>
+                <Field label="City" icon={HiOutlineOfficeBuilding} error={errors.address?.city}>
+                  <input id="city" autoComplete="address-level2" placeholder="Lahore" aria-invalid={!!errors.address?.city} className={inputCls(errors.address?.city)}
+                    {...register("address.city", { required: "Enter your city" })} />
+                </Field>
+              </div>
+            </Card>
+
+            {/* Payment */}
+            <section className="rounded-3xl bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.05)] sm:p-7">
+              <h2 className="mb-4 text-lg font-bold">Payment</h2>
+              <div role="radiogroup" aria-label="Payment method" className="space-y-2">
+                {paymentMethods.map((m) => (
+                  <label
+                    key={m.id}
+                    htmlFor={m.id}
+                    className="flex cursor-pointer items-center gap-3 rounded-xl border border-primary bg-primary-soft px-4 py-3.5"
+                  >
+                    <input
+                      type="radio"
+                      id={m.id}
+                      value={m.value}
+                      {...register("paymentMethod", { required: true })}
+                      className="h-4 w-4 accent-[rgb(var(--brand))]"
+                    />
+                    <span className="text-sm font-semibold">{m.label}</span>
+                    <span className="text-sm text-slate-500">· {m.hint}</span>
+                  </label>
+                ))}
+              </div>
+              {errors.paymentMethod && (
+                <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-red-500">
+                  <HiExclamationCircle className="h-4 w-4" /> Please choose a payment method
+                </p>
+              )}
+            </section>
+
+            <p className="px-2 text-center text-xs text-slate-400">
+              By placing your order you agree to our{" "}
+              <Link href="/terms-condition" className="underline hover:text-slate-700">Terms &amp; Conditions</Link>.
+            </p>
           </form>
         </div>
       </div>
-      <Footer />
-    </>
+
+      {/* Mobile: keep the action in thumb reach */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div>
+          <p className="text-[11px] font-semibold text-slate-400">Total</p>
+          <p className="font-display text-xl font-extrabold leading-none tabular-nums">{money(payable)}</p>
+        </div>
+        <button
+          type="submit"
+          form="checkout-form"
+          disabled={isSubmitting}
+          className={`flex h-12 flex-1 items-center justify-center gap-2 rounded-xl text-xs font-bold uppercase tracking-widest text-white shadow-lg ${
+            isSubmitting ? "bg-slate-300 shadow-none" : "bg-gradient-to-r from-primary to-primary-dark shadow-primary/30"
+          }`}
+        >
+          {isSubmitting ? "Placing…" : <>Place order <HiArrowRight className="h-4 w-4" /></>}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- small pieces ---------------- */
+
+const inputCls = (error) =>
+  `h-12 w-full rounded-xl border bg-slate-50/80 pl-11 pr-4 text-[15px] outline-none transition placeholder:text-slate-300 ${
+    error
+      ? "border-red-400 bg-red-50/50 focus:ring-4 focus:ring-red-100"
+      : "border-slate-200 hover:border-slate-300 focus:border-primary focus:bg-white focus:ring-4 focus:ring-primary/15"
+  }`;
+
+function Card({ icon: Icon, tint, title, sub, children }) {
+  return (
+    <section className="rounded-3xl bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.05)] sm:p-7">
+      <div className="mb-6 flex items-center gap-4">
+        <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${tint} text-white shadow-md`}>
+          <Icon className="h-6 w-6" />
+        </span>
+        <div>
+          <h2 className="text-lg font-bold leading-tight">{title}</h2>
+          <p className="text-sm text-slate-500">{sub}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Field({ label, icon: Icon, error, hint, half, children }) {
+  return (
+    <div className={half ? "col-span-2 sm:col-span-1" : "col-span-2"}>
+      <label className="mb-1.5 block text-xs font-bold text-slate-600">{label}</label>
+      <div className="relative">
+        <Icon className={`pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 ${error ? "text-red-400" : "text-slate-400"}`} />
+        {children}
+      </div>
+      {error ? (
+        <p className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-red-500">
+          <HiExclamationCircle className="h-4 w-4 shrink-0" /> {error.message}
+        </p>
+      ) : (
+        hint && <p className="mt-1.5 text-xs text-slate-400">{hint}</p>
+      )}
+    </div>
   );
 }

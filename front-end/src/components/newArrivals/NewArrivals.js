@@ -1,25 +1,17 @@
 "use client";
-import React, { useEffect, memo } from "react";
-import { useDispatch, useSelector } from "react-redux";
-import { fetchTagProducts } from "../../../lib/features/productSlice/product";
+import React, { memo } from "react";
+import { useGetTagProductsQuery } from "../../../lib/api/apiSlice";
 import ProductCarousel from "../Carousel/ProductCarousel";
 
 const NewArrivals = () => {
-  const dispatch = useDispatch();
-  const { tagProducts, isLoading } = useSelector((state) => state.product);
-
-  useEffect(() => {
-    dispatch(fetchTagProducts("New Arrivals"));
-  }, [dispatch]);
-
-  // Extract products safely
-  const arrivalItems =
-    tagProducts?.new_arrivals?.result || tagProducts?.result || [];
+  const { data, isLoading } = useGetTagProductsQuery("New Arrivals");
+  const arrivalItems = data?.result || [];
   return (
     <>
       <ProductCarousel
-        title="New Arrivals"
-        subtitle="Trending Now"
+        title="New arrivals"
+        subtitle="The latest products added to our store"
+        href="/new-arrivals"
         products={arrivalItems}
         isLoading={isLoading}
       />

@@ -2,13 +2,13 @@
 
 import React, { useState } from "react";
 import { FiTrash2, FiMinus, FiPlus, FiLoader } from "react-icons/fi";
-import { useDispatch } from "react-redux";
-import { Toaster, toast } from "react-hot-toast";
+import { Toaster, toast } from "@/components/notify/notify";
 import Image from "next/image";
+import { lineCents } from "../../../utils/pricing/pricing";
 import {
-  fetchCartUdateQnty,
-  fetchCartItemRmove,
-} from "../../../lib/features/cartSlice/cart";
+  useUpdateCartItemMutation,
+  useRemoveCartItemMutation,
+} from "../../../lib/api/apiSlice";
 
 const CartItem = ({
   items,
@@ -17,35 +17,39 @@ const CartItem = ({
   removingId,
   setRemovingId,
 }) => {
-  const dispatch = useDispatch();
+  const [updateCartItem] = useUpdateCartItemMutation();
+  const [removeCartItem] = useRemoveCartItemMutation();
   const [qty, setQty] = useState({});
 
-  const updateQty = async (productId, type, currentQty) => {
-    const currentVal = qty[productId] || currentQty;
+  // a product in two sizes is two separate lines
+  const lineKey = (item) => `${item.productId}:${item.size || ""}`;
+
+  const updateQty = async (item, type, currentQty) => {
+    const { productId, size } = item;
+    const k = lineKey(item);
+    const currentVal = qty[k] || currentQty;
     const newVal =
       type === "inc" ? currentVal + 1 : Math.max(1, currentVal - 1);
 
     if (newVal === currentVal) return;
 
-    setQty((prev) => ({ ...prev, [productId]: newVal }));
-    setUpdatingId(productId);
+    setQty((prev) => ({ ...prev, [k]: newVal }));
+    setUpdatingId(k);
 
     try {
-      await dispatch(
-        fetchCartUdateQnty({ productId, quantity: newVal }),
-      ).unwrap();
+      await updateCartItem({ productId, quantity: newVal, size: size || null }).unwrap();
     } catch (error) {
-      toast.error("Update failed");
-      setQty((prev) => ({ ...prev, [productId]: currentQty }));
+      toast.error(typeof error === "string" ? error : "Update failed");
+      setQty((prev) => ({ ...prev, [k]: currentQty }));
     } finally {
       setUpdatingId(null);
     }
   };
 
-  const removeItem = async (productId) => {
-    setRemovingId(productId);
+  const removeItem = async (item) => {
+    setRemovingId(lineKey(item));
     try {
-      await dispatch(fetchCartItemRmove({ productId })).unwrap();
+      await removeCartItem({ productId: item.productId, size: item.size }).unwrap();
       toast.success("Item removed");
     } catch (error) {
       toast.error("Failed to remove item");
@@ -55,114 +59,123 @@ const CartItem = ({
   };
 
   return (
-    <div className="lg:col-span-8 space-y-6">
+    <div className="space-y-3">
       <Toaster position="top-right" />
 
       {items.map((item) => {
         // Use productId consistently across all logic to prevent hydration/key errors
-        const currentItemQty = qty[item.productId] || item.quantity;
-        const isRemoving = removingId === item.productId;
-        const isUpdating = updatingId === item.productId;
+        const k = lineKey(item);
+        const currentItemQty = qty[k] || item.quantity;
+        const isRemoving = removingId === k;
+        const isUpdating = updatingId === k;
+        const discountPct = Number(item.discountPercent || 0);
+        // same cents rule as the server, so the cart shows exactly what is charged
+        const line = lineCents(item.price, discountPct, currentItemQty);
+        const lineTotal = line.net / 100;
+        const lineGross = line.gross / 100;
+        const lineSaved = line.discount / 100;
+        const hasDiscount = line.discount > 0;
 
         return (
           <div
-            key={item.productId} // FIX: Unique Key Issue Resolved
-            className={`relative group bg-white rounded-2xl ring-1 ring-slate-200/60 p-4 md:p-5 flex flex-row items-center gap-5 transition-all duration-300 hover:shadow-2xl hover:shadow-slate-200/40 hover:ring-slate-300 ${
-              isRemoving
-                ? "opacity-40 grayscale pointer-events-none"
-                : "opacity-100"
+            key={k}
+            className={`relative flex gap-4 rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/70 transition-all duration-300 ${
+              isRemoving ? "pointer-events-none opacity-40 grayscale" : "opacity-100"
             }`}
           >
-            {/* Image Container */}
-            <div className="relative w-24 h-24 md:w-28 md:h-28 flex-shrink-0 bg-slate-50 rounded-xl overflow-hidden border border-slate-100">
+            {/* Image */}
+            <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
               <Image
                 src={item.image}
                 alt={item.title}
                 fill
-                sizes="112px"
-                className="object-contain p-2 transition-transform duration-500 group-hover:scale-105"
+                sizes="96px"
+                className="object-contain p-2"
                 priority
               />
+              {hasDiscount && (
+                <span className="absolute left-1.5 top-1.5 rounded-md bg-rose-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  -{Math.round(discountPct)}%
+                </span>
+              )}
             </div>
 
-            {/* Content Area */}
-            <div className="flex-1 flex flex-col justify-between self-stretch py-1">
-              <div className="flex justify-between items-start">
-                <div className="max-w-[80%]">
-                  <h3 className="text-sm md:text-base font-semibold text-slate-800 leading-tight line-clamp-2">
+            {/* Details */}
+            <div className="flex min-w-0 flex-1 flex-col">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">
                     {item.title}
                   </h3>
-                  <p className="text-[11px] text-slate-400 font-medium mt-1 tracking-wide">
-                    SKU: {item.productId?.slice(-8).toUpperCase()}
+                  <p className="mt-0.5 text-[11px] font-medium tracking-wide text-slate-400">
+                    SKU {item.productId?.slice(-8).toUpperCase()}
+                    {item.size && (
+                      <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 font-bold text-slate-700">
+                        Size {item.size}
+                      </span>
+                    )}
                   </p>
                 </div>
 
                 <button
-                  onClick={() => removeItem(item.productId)}
+                  onClick={() => removeItem(item)}
                   disabled={isRemoving}
-                  className="p-2 -mr-2 text-slate-300 hover:text-red-500 transition-colors duration-200"
+                  aria-label={`Remove ${item.title}`}
+                  className="-mr-1 -mt-1 rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-rose-50 hover:text-rose-500"
                 >
-                  {isRemoving ? (
-                    <FiLoader className="animate-spin" size={18} />
-                  ) : (
-                    <FiTrash2 size={18} />
-                  )}
+                  {isRemoving ? <FiLoader className="animate-spin" size={17} /> : <FiTrash2 size={17} />}
                 </button>
               </div>
 
-              {/* Bottom Row: Controls & Price */}
-              <div className="flex items-end justify-between mt-auto">
-                {/* Quantity Switcher */}
-                <div className="flex items-center bg-slate-100/80 rounded-lg p-1">
+              <div className="mt-auto flex items-end justify-between gap-3 pt-3">
+                {/* Quantity */}
+                <div className="flex items-center rounded-lg bg-slate-100 p-0.5">
                   <button
                     disabled={isUpdating || isRemoving || currentItemQty <= 1}
-                    onClick={() =>
-                      updateQty(item.productId, "dec", item.quantity)
-                    }
-                    className={`w-8 h-8 rounded-md flex items-center justify-center transition-all ${
-                      currentItemQty <= 1
-                        ? "text-slate-300 cursor-not-allowed"
-                        : "text-slate-600 hover:bg-white hover:shadow-sm active:scale-95"
-                    }`}
+                    onClick={() => updateQty(item, "dec", item.quantity)}
+                    aria-label="Decrease quantity"
+                    className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 transition hover:bg-white hover:shadow-sm active:scale-95 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent disabled:hover:shadow-none"
                   >
                     <FiMinus size={14} />
                   </button>
-
-                  <span className="w-9 text-center font-bold text-slate-700 text-sm tabular-nums">
+                  <span className="w-8 text-center text-sm font-bold tabular-nums text-slate-800">
                     {currentItemQty}
                   </span>
-
                   <button
                     disabled={isUpdating || isRemoving}
-                    onClick={() =>
-                      updateQty(item.productId, "inc", item.quantity)
-                    }
-                    className="w-8 h-8 rounded-md flex items-center justify-center text-slate-600 hover:bg-white hover:shadow-sm active:scale-95 transition-all"
+                    onClick={() => updateQty(item, "inc", item.quantity)}
+                    aria-label="Increase quantity"
+                    className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 transition hover:bg-white hover:shadow-sm active:scale-95 disabled:opacity-50"
                   >
                     <FiPlus size={14} />
                   </button>
                 </div>
 
-                {/* Price Display */}
+                {/* Price: list x qty, what you pay, what you save */}
                 <div className="text-right">
-                  <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-0.5">
-                    Unit Price: ${item?.price}
-                  </p>
-
-                  <div className="flex items-center justify-end h-7">
-                    {isUpdating ? (
-                      <div className="flex items-center gap-1.5 text-primary animate-pulse">
-                        <FiLoader className="animate-spin" size={12} />
-                        <span className="text-[10px] font-bold uppercase">
-                          Updating
-                        </span>
-                      </div>
-                    ) : (
-                      <p className="text-lg md:text-xl font-bold text-slate-900 tabular-nums">
-                        ${(item.price * currentItemQty).toFixed(2)}
+                  {isUpdating ? (
+                    <div className="flex h-12 items-center justify-end gap-1.5 text-primary">
+                      <FiLoader className="animate-spin" size={14} />
+                      <span className="text-[11px] font-bold uppercase">Updating</span>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-[11px] text-slate-400">
+                        {currentItemQty} × ${Number(item.price).toFixed(2)}
+                        {hasDiscount && (
+                          <span className="ml-1.5 line-through">${lineGross.toFixed(2)}</span>
+                        )}
                       </p>
-                    )}
-                  </div>
+                      <p className="text-lg font-extrabold leading-tight tabular-nums text-slate-900">
+                        ${lineTotal.toFixed(2)}
+                      </p>
+                      {hasDiscount && (
+                        <p className="text-[11px] font-semibold text-emerald-600">
+                          You save ${lineSaved.toFixed(2)}
+                        </p>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
             </div>

@@ -3,11 +3,11 @@ import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { FiShoppingBag, FiFilter, FiX, FiRefreshCw } from "react-icons/fi"; // Added Refresh icon
 import Pagination from "../pagination/Pagination";
 import {
-  fetchGetProducts,
-  fetchProductCount,
-  fetchFilterCategory,
-} from "../../../lib/features/productSlice/product";
-import { useDispatch, useSelector } from "react-redux";
+  useGetProductsQuery,
+  useGetProductCountQuery,
+  useGetFilterCategoryQuery,
+  useGetCategoriesQuery,
+} from "../../../lib/api/apiSlice";
 import SkeletonLoader from "../skeletonLoader/SkeletonLoader";
 import ProductCard from "../productCard/ProductCard";
 import QuickViewModal from "../itemModal/QuickViewModal";
@@ -15,9 +15,8 @@ import QuickViewModal from "../itemModal/QuickViewModal";
 ProductCard.displayName = "ProductCard";
 
 export default function ProductListing() {
-  const dispatch = useDispatch();
   const dbCategoryRef = useRef([]);
-  const lastCategoryRef = useRef(null);
+  const gridRef = useRef(null);
 
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -25,41 +24,52 @@ export default function ProductListing() {
   const [accumulatedProducts, setAccumulatedProducts] = useState([]);
   const [isMobile, setIsMobile] = useState(false);
 
-  const stateProducts = useSelector((state) => state.product.items?.result);
-  const categoryState = useSelector((state) => state.product.category?.response);
-  const isLoading = useSelector((state) => state.product.isLoading);
-  const totalPages = useSelector((state) => state.product.totalProducts?.pages);
+  // Query params mirrored from the URL; RTK Query caches each combination,
+  // so going back to a previously visited page/filter is instant.
+  const [queryArgs, setQueryArgs] = useState({
+    page: 1,
+    sort: null,
+    order: null,
+    category: null,
+  });
+  const hasCategory = Boolean(queryArgs.category);
+
+  const allQuery = useGetProductsQuery(
+    { page: queryArgs.page, order: queryArgs.order },
+    { skip: hasCategory },
+  );
+  const filterQuery = useGetFilterCategoryQuery(queryArgs, {
+    skip: !hasCategory,
+  });
+  const activeQuery = hasCategory ? filterQuery : allQuery;
+  const stateProducts = activeQuery.data?.result;
+  // isFetching covers page/filter changes (isLoading is first load only)
+  const isLoading = activeQuery.isFetching;
+
+  const { data: categoryData } = useGetCategoriesQuery();
+  const categoryState = categoryData?.response;
+  const { data: countData } = useGetProductCountQuery(
+    hasCategory ? { count: "true", category: queryArgs.category } : {},
+  );
+  const totalPages = countData?.pages;
 
   const displayProducts = useMemo(() => {
     const data = isMobile ? accumulatedProducts : stateProducts;
     return Array.isArray(data) ? data : [];
   }, [isMobile, accumulatedProducts, stateProducts]);
 
-  const loadProductsFromUrl = useCallback(async () => {
+  const loadProductsFromUrl = useCallback(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
-    let page = Number(params.get("page")) || 1;
-    const sort = params.get("sort");
-    const order = params.get("order");
-    const category = params.get("category");
-
+    const page = Number(params.get("page")) || 1;
     setCurrentPage(page);
-
-    if (category) {
-      if (lastCategoryRef.current !== category) {
-        lastCategoryRef.current = category;
-        await dispatch(fetchProductCount({ count: "true", category }));
-      }
-      dispatch(fetchFilterCategory({ page, category, sort, order }));
-      return;
-    }
-
-    dispatch(fetchGetProducts({ currentPage: page, sort, order }));
-    if (lastCategoryRef.current !== "ALL") {
-      lastCategoryRef.current = "ALL";
-      dispatch(fetchProductCount({}));
-    }
-  }, [dispatch]);
+    setQueryArgs({
+      page,
+      sort: params.get("sort"),
+      order: params.get("order"),
+      category: params.get("category"),
+    });
+  }, []);
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 1024);
@@ -91,8 +101,12 @@ export default function ProductListing() {
       url.searchParams.set("page", newPage);
       window.history.pushState({}, "", url.toString());
       loadProductsFromUrl();
-      if (window.innerWidth >= 1024)
-        window.scrollTo({ top: 1000, behavior: "smooth" });
+      // Instant jump (no animated scroll) so the new page starts at its first product.
+      const el = gridRef.current;
+      if (window.innerWidth >= 1024 && el) {
+        const top = el.getBoundingClientRect().top + window.scrollY - 120;
+        window.scrollTo({ top: Math.max(top, 0), behavior: "instant" });
+      }
     },
     [loadProductsFromUrl]
   );
@@ -239,13 +253,14 @@ export default function ProductListing() {
           </aside>
 
           {/* MAIN PRODUCT GRID */}
-          <main className="flex-1 transition-all duration-500">
-            <div className={`
-              grid gap-6 transition-all duration-500
-              grid-cols-2 md:grid-cols-3 
+          <main ref={gridRef} className="flex-1 transition-all duration-500">
+            <div aria-busy={isLoading} className={`
+              grid gap-3 md:gap-4 transition-all duration-500
+              ${isLoading && displayProducts.length > 0 ? "opacity-40 pointer-events-none" : "opacity-100"}
+              grid-cols-2 md:grid-cols-3
               ${isFilterOpen 
-                ? "xl:grid-cols-4" 
-                : "xl:grid-cols-6" 
+                ? "lg:grid-cols-3 xl:grid-cols-4"
+                : "lg:grid-cols-4 xl:grid-cols-6 2xl:grid-cols-7"
               }
             `}>
               {isLoading && displayProducts.length === 0
@@ -283,7 +298,7 @@ export default function ProductListing() {
                 )
               ) : (
                 // --- NUMERIC PAGINATION FOR DESKTOP ---
-                !isLoading && totalPages > 1 && (
+                totalPages > 1 && (
                   <Pagination 
                     currentPage={currentPage} 
                     totalPages={totalPages} 

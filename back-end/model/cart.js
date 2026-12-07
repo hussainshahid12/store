@@ -8,6 +8,7 @@ const itemSchema = new mongoose.Schema(
     price: Number,
     discountPercent: Number,
     quantity: Number,
+    size: { type: String, default: null },
   },
   { _id: false }
 );

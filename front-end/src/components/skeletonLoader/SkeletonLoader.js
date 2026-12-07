@@ -1,37 +1,19 @@
 import React from "react";
 
-const SkeletonLoader = () => {
-  return (
-    <div className="bg-white rounded-xl overflow-hidden animate-pulse border border-gray-100">
-      
-      {/* Image Section with Pak Bazar Name */}
-      <div className="relative w-full h-35 bg-gray-300 flex items-center justify-center">
-        <span className="text-gray-400 font-bold text-xl uppercase tracking-widest opacity-60">
-          Pak Bazar
-        </span>
-      </div>
-
-      <div className="p-4 flex flex-col h-[180px] justify-between">
-        <div>
-          {/* Title Placeholder */}
-          <div className="bg-gray-300 h-6 w-3/4 mb-3 rounded"></div>
-          
-          {/* Rating Icons Placeholder */}
-          <div className="flex items-center mb-3">
-            {[...Array(5)].map((_, i) => (
-              <div key={i} className="bg-gray-300 h-5 w-5 rounded-full mr-1"></div>
-            ))}
-          </div>
-          
-          {/* Subtitle/Price Placeholder */}
-          <div className="bg-gray-300 h-6 w-1/2 rounded"></div>
-        </div>
-
-        {/* Action Button Placeholder */}
-        <div className="mt-3 bg-gray-300 h-10 w-full rounded-lg"></div>
+// Mirrors ProductCard: full-bleed image, 2-line title, price, rating row
+const SkeletonLoader = () => (
+  <div className="flex h-full flex-col overflow-hidden rounded-lg bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08)]" aria-hidden="true">
+    <div className="skeleton aspect-[1/1.05] w-full" />
+    <div className="space-y-2 px-2.5 pb-3 pt-2.5">
+      <div className="skeleton h-3.5 w-full rounded" />
+      <div className="skeleton h-3.5 w-2/3 rounded" />
+      <div className="skeleton h-5 w-24 rounded" />
+      <div className="flex items-center justify-between pt-1">
+        <div className="skeleton h-3 w-20 rounded" />
+        <div className="skeleton h-8 w-8 rounded-full" />
       </div>
     </div>
-  );
-};
+  </div>
+);
 
 export default SkeletonLoader;

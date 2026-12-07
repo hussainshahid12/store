@@ -1,24 +1,20 @@
 "use client";
 
-import React from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { HiOutlineExclamationTriangle } from "react-icons/hi2";
-import { useDispatch, useSelector } from "react-redux";
-import { fetchMyOrderCancel } from "../../../lib/features/orderSlice/orderSlice";
-import toast from "react-hot-toast";
+import React, { useEffect } from "react";
+import { motion } from "framer-motion";
+import { HiOutlineExclamationTriangle, HiOutlineXMark } from "react-icons/hi2";
+import { useCancelOrderMutation } from "../../../lib/api/apiSlice";
+import toast from "@/components/notify/notify";
 import { removeParam, getParam } from "../../../utils/queryParams/params";
-import Loader from "../loader/Loader";
 
 const CancelOrder = ({ setIsModalOpen }) => {
-  const dispatch = useDispatch();
+  const [cancelOrder, { isLoading }] = useCancelOrderMutation();
 
-  /**
-   * Safe Selector:
-   * We use optional chaining (?.) and a fallback (|| {}) to prevent the
-   * "Cannot destructure property 'isLoading' of undefined" error.
-   * Make sure 'order' matches the key in your store.js reducer object.
-   */
-  const { isLoading } = useSelector((state) => state?.orderSlice) || {};
+  const close = () => {
+    if (isLoading) return; // don't close while the request is in flight
+    setIsModalOpen(false);
+    removeParam();
+  };
 
   const confirmCancellation = async () => {
     try {
@@ -27,92 +23,101 @@ const CancelOrder = ({ setIsModalOpen }) => {
         toast.error("Order ID not found");
         return;
       }
-
-      // unwrap() allows the catch block to handle the error if the API fails
-      await dispatch(fetchMyOrderCancel(order_id)).unwrap();
-
+      await cancelOrder(order_id).unwrap();
       toast.success("Order canceled successfully");
       setIsModalOpen(false);
       removeParam();
     } catch (err) {
-      toast.error(err?.message || "Failed to cancel order");
+      toast.error(typeof err === "string" ? err : "Failed to cancel order");
     }
   };
 
-  const backHandler = () => {
-    if (isLoading) return; // Prevent closing while action is in progress
-    setIsModalOpen(false);
-    removeParam();
-  };
+  // Close on Escape, lock background scroll while open
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && close();
+    document.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading]);
+
+  const orderRef = (getParam() || "").slice(-8).toUpperCase();
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      {/* Background Overlay */}
+    <div className="fixed inset-0 z-[100] flex items-end justify-center p-4 sm:items-center">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        onClick={backHandler}
+        onClick={close}
         className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
       />
 
-      {/* Modal Container */}
       <motion.div
-        initial={{ scale: 0.9, opacity: 0, y: 20 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.9, opacity: 0, y: 20 }}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="cancel-order-title"
+        initial={{ y: 24, opacity: 0, scale: 0.97 }}
+        animate={{ y: 0, opacity: 1, scale: 1 }}
+        exit={{ y: 24, opacity: 0, scale: 0.97 }}
         transition={{ duration: 0.2 }}
-        className="relative bg-white rounded-3xl p-8 max-w-sm w-full shadow-2xl text-center overflow-hidden"
+        className="relative w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl"
       >
-        {/* Professional Loader Overlay - Only shows during dispatch */}
-        <AnimatePresence>
-          {isLoading && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/80 backdrop-blur-[2px]"
-            >
-              {/* <Loader /> */}
-              <p className="mt-4 text-sm font-bold text-slate-600 animate-pulse">
-                Processing ...
-              </p>
-            </motion.div>
+        <div className="h-1.5 w-full bg-rose-500" />
+
+        <button
+          onClick={close}
+          disabled={isLoading}
+          aria-label="Close"
+          className="absolute right-4 top-5 rounded-full p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40"
+        >
+          <HiOutlineXMark className="h-5 w-5" />
+        </button>
+
+        <div className="px-7 pb-7 pt-8">
+          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50">
+            <HiOutlineExclamationTriangle className="h-7 w-7 text-rose-500" />
+          </div>
+
+          <h3
+            id="cancel-order-title"
+            className="text-xl font-extrabold text-slate-900"
+          >
+            Cancel this order?
+          </h3>
+          {orderRef && (
+            <p className="mt-1 font-mono text-xs font-bold text-slate-400">
+              Order #{orderRef}
+            </p>
           )}
-        </AnimatePresence>
+          <p className="mt-3 text-sm leading-relaxed text-slate-500">
+            Your order will be cancelled and won&apos;t be shipped. This can&apos;t
+            be undone — you&apos;d need to place a new order.
+          </p>
 
-        {/* Modal Icon */}
-        <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6">
-          <HiOutlineExclamationTriangle className="w-8 h-8 text-red-500" />
-        </div>
-
-        {/* Text Content */}
-        <h3 className="text-xl font-black mb-2 text-slate-800">
-          Cancel Order?
-        </h3>
-        <p className="text-slate-500 text-sm mb-8 leading-relaxed">
-          This action cannot be undone. Are you sure you want to cancel this
-          order?
-        </p>
-
-        {/* Action Buttons */}
-        <div className="flex flex-col gap-3">
-          <button
-            disabled={isLoading}
-            onClick={confirmCancellation}
-            className={`w-full py-4 bg-red-500 text-white rounded-2xl font-bold transition-all active:scale-95 
-              ${isLoading ? "opacity-50 cursor-not-allowed" : "hover:bg-red-600"}`}
-          >
-            {isLoading ? "Please wait..." : "Yes, Cancel Order"}
-          </button>
-
-          <button
-            disabled={isLoading}
-            onClick={backHandler}
-            className="w-full py-4 bg-slate-100 text-slate-600 rounded-2xl font-bold hover:bg-slate-200 transition-colors disabled:opacity-50"
-          >
-            Go Back
-          </button>
+          <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row">
+            <button
+              disabled={isLoading}
+              onClick={close}
+              className="flex-1 rounded-xl border border-slate-200 bg-white py-3.5 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-50"
+            >
+              Keep order
+            </button>
+            <button
+              disabled={isLoading}
+              onClick={confirmCancellation}
+              className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-rose-600 py-3.5 text-sm font-bold text-white transition-all hover:bg-rose-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isLoading && (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+              )}
+              {isLoading ? "Cancelling…" : "Yes, cancel order"}
+            </button>
+          </div>
         </div>
       </motion.div>
     </div>
