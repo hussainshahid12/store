@@ -14,6 +14,7 @@ const clip = (s = "", n = 160) => {
 export async function generateMetadata({ params }) {
   const { id } = await params;
   const p = await getProduct(id);
+  if (p === undefined) return { title: "Product" };
   if (!p) return { title: "Product not found", robots: { index: false, follow: false } };
 
   const description = clip(p.description) || `Buy ${p.title} at ${SITE_NAME}.`;
@@ -33,7 +34,19 @@ export async function generateMetadata({ params }) {
 const Page = async ({ params }) => {
   const slug = await params;
   const p = await getProduct(slug.id);
-  if (!p) notFound();
+  if (p === null) notFound();
+  if (p === undefined) {
+    // Server-side lookup failed (not a real 404): let the client component load it.
+    return (
+      <>
+        <Navbar />
+        <main>
+          <ProductDetail key={slug.id} slug={slug} />
+        </main>
+        <Footer />
+      </>
+    );
+  }
   // /product/<id>/<wrong-slug> -> /product/<id>/<canonical-slug> (one URL per product)
   if (slug.detail !== slugify(p.title)) permanentRedirect(productPath(p));
 

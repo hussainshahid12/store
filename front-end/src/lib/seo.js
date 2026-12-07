@@ -13,15 +13,23 @@ export const slugify = (s = "") => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").r
 export const productPath = (p) => `/product/${p._id}/${slugify(p.title)}`;
 
 // Shared by generateMetadata + page JSON-LD so the API is hit once per render.
+// Returns the product, `null` when the API definitively says it doesn't exist
+// (404/400), and `undefined` when the lookup itself failed (network, 5xx, bad
+// env) so callers can fall back to client-side loading instead of a false 404.
 export const getProduct = cache(async (id) => {
   try {
     const res = await fetch(`${API_URL}/api/product/getProductDetail/${encodeURIComponent(id)}`, {
       next: { revalidate: 3600 },
     });
-    if (!res.ok) return null;
+    if (res.status === 404 || res.status === 400) return null;
+    if (!res.ok) {
+      console.error(`getProduct ${id}: API responded ${res.status}`);
+      return undefined;
+    }
     return (await res.json())?.result || null;
-  } catch {
-    return null;
+  } catch (err) {
+    console.error(`getProduct ${id} failed (API_URL=${API_URL}):`, err?.message);
+    return undefined;
   }
 });
 
