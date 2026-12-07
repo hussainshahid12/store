@@ -1,3 +1,7 @@
+import { noIndex } from "@/lib/seo";
+
+export const metadata = noIndex("Log in");
+
 import { Suspense } from "react";
 import LoginPage from "@/routes_pages/login/Login";
 

@@ -1,28 +1,21 @@
 import Otp from "../model/otp.js";
 import User from "../model/account.js";
-import customErrorHandler from "../errorHanlding/error.js";
+import AppError from "../utils/AppError.js";
+import asyncHandler from "../utils/asyncHandler.js";
+import { requireObjectId } from "../utils/validators.js";
 
-export const verifyOtp = async (req, res) => {
-  try {
-    const { userId, otp } = req.body;
-    const otpRecord = await Otp.findOne({ userId: userId });
-    console.log(otpRecord);
+export const verifyOtp = asyncHandler(async (req, res) => {
+  const userId = requireObjectId(req.body.userId, "user id");
+  const otp = String(req.body.otp ?? "").trim();
+  if (!/^\d{4}$/.test(otp)) throw new AppError("Enter the 4-digit code", 400);
 
-    if (!otpRecord) {
-      customErrorHandler({ statusCode: 400, message: "Otp Expire" }, req, res);
-      return;
-    }
+  // newest code wins
+  const record = await Otp.findOne({ userId }).sort({ createdAt: -1 });
+  if (!record) throw new AppError("OTP expired. Request a new one.", 400);
+  if (record.otp !== otp) throw new AppError("Invalid OTP", 400);
 
-    if (otpRecord.otp !== otp) {
-      customErrorHandler({ statusCode: 400, message: "Invalid OTP" }, req, res);
-      return;
-    }
+  await Otp.deleteMany({ userId });
+  await User.updateOne({ _id: userId }, { $set: { isVerified: true } });
 
-    await Otp.deleteMany({ userId: userId });
-    await User.updateOne({ _id: userId }, { $set: { isVerified: true } });
-
-    return res.status(200).json({ message: "Account verified successfully" });
-  } catch (err) {
-    customErrorHandler({ message: err.message }, req, res);
-  }
-};
+  res.status(200).json({ message: "Account verified successfully" });
+});

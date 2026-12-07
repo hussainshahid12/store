@@ -1,9 +1,14 @@
 "use client";
 import React from "react";
-import { FiArrowLeft, FiArrowRight, FiPlus } from "react-icons/fi";
+import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
 
-const Pagination = ({ currentPage, totalPages, onPageChange }) => {
+const Pagination = ({ currentPage, totalPages, onPageChange, unitLabel = "Units", endLabel = "End of Collection", variant = "primary" }) => {
   if (totalPages <= 1) return null;
+
+  const activeClass =
+    variant === "dark"
+      ? "bg-slate-900 text-white shadow-lg shadow-slate-900/20 cursor-default"
+      : "bg-primary text-white shadow-lg shadow-primary/30 cursor-default";
 
   const handleLoadMore = () => {
     if (currentPage < totalPages) {
@@ -30,33 +35,35 @@ const Pagination = ({ currentPage, totalPages, onPageChange }) => {
   return (
     <nav aria-label="Pagination Navigation" className="w-full mt-20">
       {/* --- DESKTOP DESIGN (Hidden on Mobile) --- */}
-      <div className="hidden lg:flex flex-col items-center gap-6">
+      <div className="hidden lg:flex flex-col items-center gap-4">
         <div className="flex items-center gap-3">
-          {/* Navigation: Previous */}
+          {/* Previous: round icon button */}
           <button
             onClick={() => currentPage > 1 && onPageChange(currentPage - 1)}
             disabled={currentPage === 1}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-slate-500 dark:text-slate-400 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-300"
+            aria-label="Previous page"
+            className="flex items-center justify-center w-11 h-11 rounded-full border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-900 hover:text-white hover:border-slate-900 dark:hover:bg-primary dark:hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-30 disabled:pointer-events-none transition-all duration-200"
           >
-            <FiArrowLeft className={currentPage === 1 ? "" : "animate-pulse"} />
-            PREVIOUS
+            <FiArrowLeft size={18} />
           </button>
 
-          {/* Page Number Capsule */}
-          <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-1.5 rounded-2xl shadow-sm">
+          {/* Numbers: round, borderless, active = primary */}
+          <div className="flex items-center gap-1.5 mx-2">
             {getPages().map((page, index) =>
               page === "..." ? (
-                <span key={index} className="w-10 text-center text-slate-300 dark:text-slate-600 font-medium">
-                  •••
+                <span key={index} aria-hidden="true" className="w-8 text-center text-slate-400 dark:text-slate-600 font-bold">
+                  …
                 </span>
               ) : (
                 <button
                   key={index}
                   onClick={() => onPageChange(page)}
-                  className={`w-10 h-10 rounded-xl text-sm font-bold transition-all duration-500 ${
+                  aria-label={`Page ${page}`}
+                  aria-current={page === currentPage ? "page" : undefined}
+                  className={`w-11 h-11 rounded-full text-sm font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 transition-all duration-200 ${
                     page === currentPage
-                      ? "bg-slate-900 dark:bg-primary text-white shadow-lg shadow-slate-300 dark:shadow-none"
-                      : "text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
+                      ? activeClass
+                      : "text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
                   }`}
                 >
                   {page}
@@ -65,47 +72,36 @@ const Pagination = ({ currentPage, totalPages, onPageChange }) => {
             )}
           </div>
 
-          {/* Navigation: Next */}
+          {/* Next: round icon button */}
           <button
             onClick={() => currentPage < totalPages && onPageChange(currentPage + 1)}
             disabled={currentPage === totalPages}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-slate-500 dark:text-slate-400 hover:text-primary disabled:opacity-30 disabled:cursor-not-allowed transition-all duration-300"
+            aria-label="Next page"
+            className="flex items-center justify-center w-11 h-11 rounded-full border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-900 hover:text-white hover:border-slate-900 dark:hover:bg-primary dark:hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 disabled:opacity-30 disabled:pointer-events-none transition-all duration-200"
           >
-            NEXT
-            <FiArrowRight className={currentPage === totalPages ? "" : "animate-pulse"} />
+            <FiArrowRight size={18} />
           </button>
         </div>
 
-        {/* Subtle Page Counter */}
-        <p className="text-[10px] tracking-[0.3em] font-black text-slate-300 dark:text-slate-700 uppercase">
-          Displaying {currentPage} <span className="mx-2 text-primary">/</span> {totalPages}
+        {/* Page counter */}
+        <p aria-live="polite" className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+          Page <span className="text-slate-900 dark:text-white">{currentPage}</span> of {totalPages}
         </p>
       </div>
 
-      {/* --- MOBILE DESIGN (Hidden on Desktop) --- */}
+      {/* --- MOBILE DESIGN (Hidden on Desktop): load more, no progress bar --- */}
       <div className="lg:hidden flex flex-col items-center gap-6 px-4">
         {currentPage < totalPages ? (
-          <div className="w-full max-w-xs space-y-6">
-            {/* Progress Bar */}
-            <div className="w-full h-1 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-               <div 
-                  className="h-full bg-primary transition-all duration-700 ease-out" 
-                  style={{ width: `${(currentPage / totalPages) * 100}%` }}
-               />
-            </div>
-
+          <div className="w-full max-w-xs space-y-4">
             <button
               onClick={handleLoadMore}
-              className="w-full group flex items-center justify-between px-6 py-4 bg-slate-900 dark:bg-primary text-white rounded-2xl shadow-2xl shadow-slate-200 dark:shadow-primary/20 active:scale-[0.98] transition-all duration-300"
+              className="w-full flex items-center justify-center px-6 py-4 bg-slate-900 dark:bg-primary text-white rounded-2xl shadow-2xl shadow-slate-200 dark:shadow-primary/20 active:scale-[0.98] transition-all duration-300"
             >
-              <span className="text-xs font-black uppercase tracking-[0.2em]">Explore More</span>
-              <div className="flex items-center justify-center w-8 h-8 bg-white/10 rounded-xl group-hover:bg-white/20 transition-colors">
-                 <FiPlus size={18} />
-              </div>
+              <span className="text-xs font-black uppercase tracking-[0.2em]">Load More</span>
             </button>
-            
+
             <p className="text-center text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-               Viewing {currentPage} of {totalPages} Units
+               Viewing {currentPage} of {totalPages} {unitLabel}
             </p>
           </div>
         ) : (
@@ -114,7 +110,7 @@ const Pagination = ({ currentPage, totalPages, onPageChange }) => {
                <div className="w-2 h-2 bg-slate-300 dark:bg-slate-600 rounded-full" />
             </div>
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.3em]">
-               End of Collection
+               {endLabel}
             </p>
           </div>
         )}

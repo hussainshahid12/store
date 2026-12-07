@@ -4,36 +4,27 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { FiShoppingBag, FiLock } from "react-icons/fi";
 import { BsArrowLeft } from "react-icons/bs";
-import { useSelector } from "react-redux";
+import { useGetCartQuery } from "../../../lib/api/apiSlice";
 import Loader from "@/components/loader/Loader";
 import EmptyCartView from "@/components/emptyCard/EmptyCartView";
 import CartItem from "@/components/cartItems/CartItem";
+import CouponBox from "@/components/coupon/CouponBox";
+import { toCents, fromCents } from "../../../utils/pricing/pricing";
 
 export default function CartPage() {
   const [isClient, setIsClient] = useState(false);
-  const [isLoading, setIsLoading] = useState(true); // New state to prevent empty screen flicker
   const [updatingId, setUpdatingId] = useState(null);
   const [removingId, setRemovingId] = useState(null);
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
 
-  // --- REDUX STATE ---
-  const cartData = useSelector((state) => state?.cartSlice?.items?.cart || {});
-  const items = useSelector(
-    (state) => state?.cartSlice?.items?.cart?.items || [],
-  );
+  // --- RTK QUERY (cached; instant if the navbar already loaded the cart) ---
+  const { data, isLoading } = useGetCartQuery();
+  const cartData = data?.cart || {};
+  const items = data?.cart?.items || [];
 
   useEffect(() => {
     setIsClient(true);
-
-    // Give Redux Persist or the Store a tiny moment to hydrate the data
-    // This stops the "EmptyCartView" from showing for a split second on refresh
-    const timer = setTimeout(() => {
-      setIsLoading(false);
-    }, 150);
-
-    return () => clearTimeout(timer);
-  }, [items]);
-
-  const tax = 79;
+  }, []);
 
   // 1. Show Loader while the page is mounting OR while Redux is still "empty" during hydration
   if (!isClient || isLoading) {
@@ -48,10 +39,12 @@ export default function CartPage() {
   const subtotal = Number(cartData?.totalPrice || 0);
   const discount = Number(cartData?.discountAmount || 0);
   const finalPrice = Number(cartData?.finalPrice || 0);
-  const totalWithTax = (finalPrice + tax).toFixed(2);
+  // coupon computed for a different cart value is stale until CouponBox re-prices it
+  const coupon = appliedCoupon && appliedCoupon.base === finalPrice ? appliedCoupon : null;
+  const totalWithTax = fromCents(toCents(finalPrice) - toCents(coupon?.discount || 0)).toFixed(2);
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] py-6 md:py-12 font-sans text-slate-900 mt-[150px] ">
+    <div className="min-h-screen bg-[#f8fafc] py-6 md:py-12 font-sans text-slate-900 mt-nav ">
       <div className="max-w-7xl mx-auto px-4 lg:px-8">
         {/* Header Section */}
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 md:mb-12 gap-2">
@@ -111,10 +104,24 @@ export default function CartPage() {
                     </div>
                   )}
 
+                  <CouponBox
+                    mode="cart"
+                    baseNet={finalPrice}
+                    coupon={coupon}
+                    onChange={setAppliedCoupon}
+                  />
+
+                  {coupon && (
+                    <div className="flex justify-between text-slate-500 font-medium text-sm">
+                      <span>Coupon ({coupon.code})</span>
+                      <span className="text-emerald-600 font-bold">-${coupon.discount.toFixed(2)}</span>
+                    </div>
+                  )}
+
                   <div className="flex justify-between text-slate-500 font-medium text-sm">
-                    <span>Estimated Tax</span>
-                    <span className="text-slate-900 font-bold">
-                      ${tax.toFixed(2)}
+                    <span>Shipping</span>
+                    <span className="text-emerald-600 font-bold uppercase text-[11px] tracking-wide">
+                      Free
                     </span>
                   </div>
 

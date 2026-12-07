@@ -1,19 +1,14 @@
 import Jwt from "jsonwebtoken";
 
+// Attaches req.user when a valid token exists; never blocks the request.
 export const optionalAuth = (req, res, next) => {
-  console.log("fire")
   const token = req.cookies?.JWT_Token;
-
-  if (!token) {
-    console.log("token failed")
-    return next();
+  if (token) {
+    try {
+      req.user = Jwt.verify(token, process.env.JWT_SECURITY);
+    } catch {
+      /* treat as guest */
+    }
   }
-
-  try {
-    const decoded = Jwt.verify(token, process.env.JWT_SECURITY);
-      console.log("token pass")
-    req.user = decoded;
-  } catch (err) {}
-
   next();
 };

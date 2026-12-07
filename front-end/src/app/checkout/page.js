@@ -1,3 +1,7 @@
+import { noIndex } from "@/lib/seo";
+
+export const metadata = noIndex("Checkout");
+
 import React from "react";
 import Checkout from "@/routes_pages/checkout/Checkout";
 import { Suspense } from "react";

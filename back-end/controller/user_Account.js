@@ -1,153 +1,126 @@
+import bcrypt from "bcrypt";
 import User from "../model/account.js";
 import Otp from "../model/otp.js";
 import generateOtp from "../utils/generateOtp.js";
-import customErrorHandler from "../errorHanlding/error.js";
-import bcrypt from "bcrypt";
+import AppError from "../utils/AppError.js";
+import asyncHandler from "../utils/asyncHandler.js";
 import { sendOtpEmail } from "../email/sendOTP.js";
 import { JWTTokenSign } from "../utils/Jwt/tokenHandle.js";
+import { cookieOptions, DAY } from "../config/cookies.js";
+import { EMAIL_RE, normalizeEmail } from "../utils/validators.js";
+
+// Replace any previous code with a fresh one and email it.
+const issueOtp = async (user) => {
+  const otp = generateOtp();
+  const result = await sendOtpEmail(user.email, otp, user.fullName?.split(" ")[0]);
+  if (!result.success) {
+    throw new AppError("Could not send verification email. Try again.", 502);
+  }
+  await Otp.deleteMany({ userId: user._id });
+  await Otp.create({ userId: user._id, otp });
+};
 
 class UserAccount {
-  //  add methods and properties related to user accounts here
-  static async signup(req, res) {
-    try {
-      const { fullName, email, mobileNumber, password } = req.body;
+  static signup = asyncHandler(async (req, res) => {
+    const { fullName, mobileNumber, password } = req.body;
+    const email = normalizeEmail(req.body.email);
 
-      if (!fullName || !email || !mobileNumber || !password) {
-        return res.status(400).json({ message: "All fields are required" });
-      }
-
-      const existingUser = await User.findOne({ email });
-      if (existingUser) {
-        return res.status(400).json({ message: "User already exists" });
-      }
-
-      // Hash password first
-      const saltRounds = Number(process.env.saltRounds);
-      const hashedPassword = await bcrypt.hash(password, saltRounds);
-
-      const otp = generateOtp();
-      console.log("Generated OTP:", otp);
-
-      // ✅ Send email FIRST
-      const result = await sendOtpEmail(email, otp);
-
-      if (!result.success) {
-        return res.status(500).json({
-          message: "Email failed. User not created.",
-        });
-      }
-
-      // ✅ Only save if email success
-      const user = new User({
-        fullName,
-        email,
-        mobileNumber,
-        password: hashedPassword,
-      });
-
-      await user.save();
-
-      const newOtp = new Otp({
-        userId: user._id,
-        otp,
-      });
-
-      await newOtp.save();
-
-      res.status(201).json({
-        message: "Signup successful. OTP sent.",
-        userId: user._id,
-      });
-    } catch (err) {
-      res.status(500).json({ message: err.message });
+    if (!fullName?.trim() || !email || !mobileNumber || !password) {
+      throw new AppError("All fields are required", 400);
     }
-  }
+    if (!EMAIL_RE.test(email)) throw new AppError("Enter a valid email address", 400);
+    if (String(password).length < 6) {
+      throw new AppError("Password must be at least 6 characters", 400);
+    }
 
-  static async login(req, res) {
-    const isProduction = process.env.NODE_ENV === "production";
-    const { email, password } = req.body;
+    const existing = await User.findOne({ email });
+    if (existing?.isVerified) throw new AppError("User already exists", 409);
 
-    try {
-      // ================= FIND USER =================
-      const existUser = await User.findOne({ email });
-
-      if (!existUser) {
-        return res.status(404).json({ message: "Email not found" });
-      }
-
-      // ================= PASSWORD CHECK =================
-      const isAuth = await bcrypt.compare(password, existUser.password);
-
-      if (!isAuth) {
-        return res.status(401).json({ message: "Password not matched" });
-      }
-
-      // ================= OPTIONAL: VERIFY CHECK =================
-      // if (!existUser.isVerified) {
-      //   return res.status(403).json({ message: "Please verify your account" });
-      // }
-
-      // ================= TOKEN =================
-      const token = JWTTokenSign(existUser);
-
-      // ================= COOKIE =================
-      res.cookie("JWT_Token", token, {
-        httpOnly: true,
-        secure: true, // production on vercel
-        sameSite: "lax",
-        path: "/",
-
-      maxAge: 1000 * 60 * 60 * 24 * 365
-      });
-
-      // ================= IMPORTANT FOR CART =================
-      res.cookie("lastUserId", existUser._id.toString(), {
-        httpOnly: true,
-        secure: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 1000 * 60 * 60 * 24 * 30,
-      });
-
-      // ================= RESPONSE =================
+    // Unverified account (e.g. user closed the OTP page): just resend the code
+    if (existing) {
+      await issueOtp(existing);
       return res.status(200).json({
-        message: "Login successfully",
-        token,
-        isVerified: existUser.isVerified,
+        message: "Account exists but is not verified. A new OTP was sent.",
+        userId: existing._id,
+        email: existing.email,
       });
-    } catch (err) {
-      return customErrorHandler(
-        { statusCode: 400, message: err.message },
-        req,
-        res,
-      );
     }
-  }
 
-  static async logout(req, res) {
+    const hashedPassword = await bcrypt.hash(
+      String(password),
+      Number(process.env.saltRounds) || 10,
+    );
+
+    const user = await User.create({
+      fullName: fullName.trim(),
+      email,
+      mobileNumber,
+      password: hashedPassword,
+    });
+
     try {
-      res.clearCookie("JWT_Token", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-      });
+      await issueOtp(user);
+    } catch (err) {
+      await User.deleteOne({ _id: user._id }); // don't keep a user we couldn't email
+      throw err;
+    }
 
-      // ❗ IMPORTANT:
-      // DO NOT clear sessionId (cart will break)
-      // DO NOT clear lastUserId (needed for same cart after logout)
+    res.status(201).json({
+      message: "Signup successful. OTP sent.",
+      userId: user._id,
+      email: user.email,
+    });
+  });
 
-      res.status(200).json({
-        success: true,
-        message: "Account Logout Successfully",
-      });
-    } catch (error) {
-      res.status(500).json({
-        success: false,
-        message: error.message,
+  static resendOtp = asyncHandler(async (req, res) => {
+    const email = normalizeEmail(req.body.email);
+    if (!EMAIL_RE.test(email)) throw new AppError("Enter a valid email address", 400);
+
+    const user = await User.findOne({ email });
+    // Same response whether or not the account exists (no user enumeration)
+    if (user && !user.isVerified) await issueOtp(user);
+
+    res.status(200).json({
+      message: "If the account needs verification, a new code was sent.",
+      ...(user && !user.isVerified ? { userId: user._id } : {}),
+    });
+  });
+
+  static login = asyncHandler(async (req, res) => {
+    const email = normalizeEmail(req.body.email);
+    const { password } = req.body;
+    if (!email || !password) throw new AppError("Email and password are required", 400);
+
+    const user = await User.findOne({ email });
+    // Single generic message so attackers can't tell which part was wrong
+    const ok = user && (await bcrypt.compare(String(password), user.password));
+    if (!ok) throw new AppError("Invalid email or password", 401);
+
+    if (!user.isVerified) {
+      throw new AppError("Please verify your email first", 403, {
+        needsVerification: true,
+        userId: user._id,
       });
     }
-  }
+
+    const token = JWTTokenSign(user);
+
+    res.cookie("JWT_Token", token, cookieOptions(30 * DAY));
+    // lets a logged-out browser keep its previous cart
+    res.cookie("lastUserId", user._id.toString(), cookieOptions(30 * DAY));
+
+    res.status(200).json({
+      message: "Login successfully",
+      token,
+      isVerified: user.isVerified,
+    });
+  });
+
+  static logout = asyncHandler(async (req, res) => {
+    // sessionId / lastUserId are kept on purpose so the cart survives logout
+    res.clearCookie("JWT_Token", cookieOptions());
+    res.status(200).json({ success: true, message: "Account Logout Successfully" });
+  });
 }
 
 export default UserAccount;

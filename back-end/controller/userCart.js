@@ -1,6 +1,12 @@
 import Cart from "../model/cart.js";
 import Product from "../model/product.js";
 import { v4 as uuidv4 } from "uuid";
+import AppError from "../utils/AppError.js";
+import asyncHandler from "../utils/asyncHandler.js";
+import { requireObjectId, requireInt } from "../utils/validators.js";
+import { resolveSize } from "../utils/productOptions.js";
+import { sumLines, centsToTotals } from "../utils/money.js";
+import { cookieOptions, DAY } from "../config/cookies.js";
 
 // ===============================
 // SESSION ID
@@ -8,41 +14,32 @@ import { v4 as uuidv4 } from "uuid";
 export const getSessionId = (req, res) => {
   let sessionId = req.cookies?.sessionId;
 
-  const isProduction = process.env.NODE_ENV === "production";
-
   if (!sessionId) {
     sessionId = uuidv4();
 
-    res.cookie("sessionId", sessionId, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
-    });
+    res.cookie("sessionId", sessionId, cookieOptions(30 * DAY));
   }
 
   return sessionId;
+};
+
+// same product in a different size is a separate cart line
+const sameLine = (i, productId, size) =>
+  i.productId.toString() === String(productId) && (i.size || null) === (size || null);
+
+const cleanSize = (v) => {
+  const s = String(v ?? "").trim();
+  return s ? s : null;
 };
 
 // ===============================
 // RECALCULATE
 // ===============================
 export const recalculateCart = (cart) => {
-  let total = 0;
-  let discount = 0;
-
-  cart.items.forEach((i) => {
-    const itemTotal = i.price * i.quantity;
-    const itemDiscount = (itemTotal * (i.discountPercent || 0)) / 100;
-
-    total += itemTotal;
-    discount += itemDiscount;
-  });
-
-  cart.totalPrice = total;
-  cart.discountAmount = discount;
-  cart.finalPrice = total - discount;
+  const t = centsToTotals(sumLines(cart.items));
+  cart.totalPrice = t.totalPrice;
+  cart.discountAmount = t.discountAmount;
+  cart.finalPrice = t.finalPrice;
 };
 
 // ===============================
@@ -64,8 +61,8 @@ export const findOrCreateCart = async (req, res) => {
       guestCart._id.toString() !== userCart._id.toString()
     ) {
       guestCart.items.forEach((gItem) => {
-        const existing = userCart.items.find(
-          (i) => i.productId.toString() === gItem.productId.toString(),
+        const existing = userCart.items.find((i) =>
+          sameLine(i, gItem.productId, gItem.size),
         );
 
         if (existing) existing.quantity += gItem.quantity;
@@ -132,113 +129,108 @@ export const findOrCreateCart = async (req, res) => {
 // ===============================
 // CONTROLLER
 // ===============================
+const MAX_QTY = 99;
+
 class UserCart {
   // ================= ADD =================
-  static async addToCart(req, res) {
-    try {
-      const { productId, quantity = 1 } = req.body;
+  static addToCart = asyncHandler(async (req, res) => {
+    const productId = requireObjectId(req.body.productId, "product id");
+    const quantity = requireInt(req.body.quantity ?? 1, "Quantity", { max: MAX_QTY });
 
-      const product = await Product.findById(productId).lean();
+    const product = await Product.findById(productId).lean();
+    if (!product) throw new AppError("Product not found", 404);
 
-      if (!product) {
-        return res.status(404).json({ message: "Product not found" });
-      }
+    const size = resolveSize(product, req.body.size);
 
-      // ✅ STOCK CHECK
-      if (product.stock < quantity) {
-        return res.status(400).json({ message: "Not enough stock" });
-      }
+    const cart = await findOrCreateCart(req, res);
+    const item = cart.items.find((i) => sameLine(i, productId, size));
+    const newQty = (item?.quantity || 0) + quantity;
 
-      const cart = await findOrCreateCart(req, res);
-
-      const item = cart.items.find((i) => i.productId.toString() === productId);
-
-      if (item) {
-        item.quantity += Number(quantity);
-      } else {
-        cart.items.push({
-          productId: product._id.toString(),
-          title: product.title,
-          image: product.thumbnail,
-          price: product.price,
-          discountPercent: product.discountPercentage || 0,
-          quantity: Number(quantity),
-        });
-      }
-
-      recalculateCart(cart);
-      await cart.save();
-
-      res.json({ success: true, cart });
-    } catch (err) {
-      res.status(500).json({ message: err.message });
+    if (newQty > MAX_QTY) throw new AppError(`Maximum ${MAX_QTY} per item`, 400);
+    // stock is per product, shared by all of its sizes
+    const inOtherSizes = cart.items
+      .filter((i) => i.productId.toString() === productId && i !== item)
+      .reduce((n, i) => n + i.quantity, 0);
+    if (product.stock != null && product.stock < newQty + inOtherSizes) {
+      throw new AppError(
+        product.stock > 0 ? `Only ${product.stock} left in stock` : "Out of stock",
+        400,
+      );
     }
-  }
+
+    if (item) {
+      item.quantity = newQty;
+    } else {
+      cart.items.push({
+        productId: product._id,
+        title: product.title,
+        image: product.thumbnail,
+        price: product.price,
+        discountPercent: product.discountPercentage || 0,
+        quantity,
+        size,
+      });
+    }
+
+    recalculateCart(cart);
+    await cart.save();
+    res.json({ success: true, cart });
+  });
 
   // ================= GET =================
-  static async getCart(req, res) {
-    try {
-      const cart = await findOrCreateCart(req, res);
+  static getCart = asyncHandler(async (req, res) => {
+    const cart = await findOrCreateCart(req, res);
 
-      recalculateCart(cart);
+    // only write when the stored totals are stale
+    const before = [cart.totalPrice, cart.discountAmount, cart.finalPrice].join();
+    recalculateCart(cart);
+    if (before !== [cart.totalPrice, cart.discountAmount, cart.finalPrice].join()) {
       await cart.save();
-
-      res.json({ success: true, cart });
-    } catch (err) {
-      res.status(500).json({ message: err.message });
     }
-  }
+
+    res.json({ success: true, cart });
+  });
 
   // ================= REMOVE =================
-  static async removeItem(req, res) {
-    try {
-      const { productId } = req.params;
+  static removeItem = asyncHandler(async (req, res) => {
+    const productId = requireObjectId(req.params.productId, "product id");
+    const size = cleanSize(req.query.size);
+    const cart = await findOrCreateCart(req, res);
 
-      const cart = await findOrCreateCart(req, res);
+    cart.items = cart.items.filter((i) => !sameLine(i, productId, size));
 
-      cart.items = cart.items.filter(
-        (i) => i.productId.toString() !== productId,
-      );
-
-      recalculateCart(cart);
-      await cart.save();
-
-      res.json({ success: true, cart });
-    } catch (err) {
-      res.status(500).json({ message: err.message });
-    }
-  }
+    recalculateCart(cart);
+    await cart.save();
+    res.json({ success: true, cart });
+  });
 
   // ================= UPDATE =================
-  static async updateQuantity(req, res) {
-    try {
-      const { productId, quantity } = req.body;
+  static updateQuantity = asyncHandler(async (req, res) => {
+    const productId = requireObjectId(req.body.productId, "product id");
+    const quantity = requireInt(req.body.quantity, "Quantity", { min: 0, max: MAX_QTY });
 
-      const cart = await findOrCreateCart(req, res);
+    const size = cleanSize(req.body.size);
+    const cart = await findOrCreateCart(req, res);
+    const item = cart.items.find((i) => sameLine(i, productId, size));
+    if (!item) throw new AppError("Item not found in cart", 404);
 
-      const item = cart.items.find((i) => i.productId.toString() === productId);
-
-      if (!item) {
-        return res.status(404).json({ message: "Item not found" });
+    if (quantity < 1) {
+      cart.items = cart.items.filter((i) => !sameLine(i, productId, size));
+    } else {
+      const product = await Product.findById(productId).select("stock").lean();
+      const inOtherSizes = cart.items
+        .filter((i) => i.productId.toString() === productId && i !== item)
+        .reduce((n, i) => n + i.quantity, 0);
+      if (product?.stock != null && product.stock < quantity + inOtherSizes) {
+        throw new AppError(`Only ${product.stock} left in stock`, 400);
       }
-
-      // ✅ REMOVE IF 0
-      if (quantity < 1) {
-        cart.items = cart.items.filter(
-          (i) => i.productId.toString() !== productId,
-        );
-      } else {
-        item.quantity = Number(quantity);
-      }
-
-      recalculateCart(cart);
-      await cart.save();
-
-      res.json({ success: true, cart });
-    } catch (err) {
-      res.status(500).json({ message: err.message });
+      item.quantity = quantity;
     }
-  }
+
+    recalculateCart(cart);
+    await cart.save();
+    res.json({ success: true, cart });
+  });
 }
 
 export default UserCart;

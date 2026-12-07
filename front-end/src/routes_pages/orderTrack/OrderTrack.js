@@ -1,240 +1,401 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   HiOutlineMagnifyingGlass,
-  HiOutlineCube,
   HiOutlineTruck,
   HiOutlineMapPin,
   HiOutlineClock,
   HiOutlineClipboardDocumentCheck,
   HiOutlineXCircle,
-  HiOutlineTag,
-  HiOutlineShoppingBag,
   HiOutlineChevronLeft,
+  HiOutlineCreditCard,
+  HiOutlineCheck,
+  HiOutlineGift,
+  HiOutlineExclamationCircle,
+  HiXMark,
+  HiOutlineClipboard,
 } from "react-icons/hi2";
-import { useDispatch, useSelector } from "react-redux";
-import { fetchMyTrackOrder } from "../../../lib/features/orderSlice/orderSlice";
-import Loader from "@/components/loader/Loader";
-import toast, { Toaster } from "react-hot-toast";
+import { useTrackOrderQuery } from "../../../lib/api/apiSlice";
+import toast, { Toaster } from "@/components/notify/notify";
 import CancelOrder from "@/components/cancelOrder/CancelOrder";
-import { setParams } from "../../../utils/queryParams/params"; // Added for cancel logic
+import { setParams } from "../../../utils/queryParams/params";
+
+const STEPS = [
+  { key: "Pending", label: "Order placed", hint: "We received your order", icon: HiOutlineClock },
+  { key: "Confirmed", label: "Confirmed", hint: "Being prepared", icon: HiOutlineClipboardDocumentCheck },
+  { key: "Shipped", label: "On the way", hint: "Handed to the courier", icon: HiOutlineTruck },
+  { key: "Delivered", label: "Delivered", hint: "Enjoy your order!", icon: HiOutlineGift },
+];
+
+const STATUS_STYLE = {
+  Pending: "bg-amber-50 text-amber-700 ring-amber-200",
+  Confirmed: "bg-blue-50 text-blue-700 ring-blue-200",
+  Shipped: "bg-violet-50 text-violet-700 ring-violet-200",
+  Delivered: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  Cancelled: "bg-red-50 text-red-700 ring-red-200",
+};
+
+const STATUS_MESSAGE = {
+  Pending: "Your order is placed and waiting to be confirmed.",
+  Confirmed: "Your order is confirmed and is being packed.",
+  Shipped: "Your order is on its way to you.",
+  Delivered: "Your order has been delivered.",
+  Cancelled: "This order was cancelled.",
+};
+
+const RECENT_KEY = "recentTrackedOrders";
+
+const shortId = (id) => String(id || "").slice(-8).toUpperCase();
 
 const TrackOrder = () => {
-  const dispatch = useDispatch();
   const router = useRouter();
-  const [IsModalOpen, setIsModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("tracking");
+  const inputRef = useRef(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [orderId, setOrderId] = useState("");
+  const [trackedId, setTrackedId] = useState(null);
+  const [recent, setRecent] = useState([]);
 
-  const { isLoading: loading, order: myOrder, error } = useSelector((state) => state.orderSlice);
+  const {
+    data: myOrder,
+    isFetching: loading,
+    error,
+  } = useTrackOrderQuery(trackedId, { skip: !trackedId });
 
-  const statusConfig = {
-    Pending: { color: "#F59E0B", text: "text-amber-600", light: "bg-amber-50", border: "border-amber-100" },
-    Confirmed: { color: "#3B82F6", text: "text-blue-600", light: "bg-blue-50", border: "border-blue-100" },
-    Shipped: { color: "#8B5CF6", text: "text-purple-600", light: "bg-purple-50", border: "border-purple-100" },
-    Delivered: { color: "#10B981", text: "text-emerald-600", light: "bg-emerald-50", border: "border-emerald-100" },
-    Cancelled: { color: "#EF4444", text: "text-red-600", light: "bg-red-50", border: "border-red-100" },
-  };
+  const status = myOrder?.orderStatus || "Pending";
+  const isCancelled = status === "Cancelled";
+  const canCancel = status === "Pending";
+  const currentIndex = STEPS.findIndex((s) => s.key === status);
 
-  const timelineStatuses = ["Pending", "Confirmed", "Shipped", "Delivered"];
-  const currentStatus = myOrder?.orderStatus || "Pending";
-  const isCanceled = currentStatus === "Cancelled";
-  const canCancel = currentStatus === "Pending"; // Condition for cancel button
-  const currentIndex = timelineStatuses.indexOf(currentStatus);
-  const activeColor = statusConfig[currentStatus]?.color || "#F44B61";
-
+  // Prefill from ?id= and load recent searches
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const id = params.get("id");
-    if (id) setOrderId(id);
+    const id = new URLSearchParams(window.location.search).get("id");
+    if (id) {
+      setOrderId(id);
+      setTrackedId(id.trim());
+    }
+    try {
+      setRecent(JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"));
+    } catch {
+      setRecent([]);
+    }
   }, []);
 
+  // Remember successful lookups
   useEffect(() => {
-    if (error) toast.error(error);
-  }, [error]);
+    if (!myOrder?._id) return;
+    const entry = shortId(myOrder._id);
+    setRecent((prev) => {
+      const next = [entry, ...prev.filter((x) => x !== entry)].slice(0, 4);
+      try {
+        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, [myOrder?._id]);
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (!orderId) return toast.error("Please enter an ID");
-    dispatch(fetchMyTrackOrder(orderId.trim()));
+  const search = (value) => {
+    const id = value.trim().replace(/^#/, "");
+    if (!id) {
+      toast.error("Enter your order ID first");
+      inputRef.current?.focus();
+      return;
+    }
+    setOrderId(id);
+    setTrackedId(id);
   };
 
-  // FEATURE: Cancel Order Handler
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    search(orderId);
+  };
+
+  const pasteFromClipboard = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        setOrderId(text.trim());
+        inputRef.current?.focus();
+      }
+    } catch {
+      toast.error("Couldn't read the clipboard — paste it manually");
+    }
+  };
+
+  const clearAll = () => {
+    setOrderId("");
+    setTrackedId(null);
+    inputRef.current?.focus();
+  };
+
+  const copyId = async () => {
+    try {
+      await navigator.clipboard.writeText(myOrder._id);
+      toast.success("Order ID copied");
+    } catch {}
+  };
+
   const cancelOrderHandler = (id) => {
     setIsModalOpen(true);
     setParams(id);
   };
 
+  const placedOn = myOrder?.createdAt
+    ? new Date(myOrder.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+    : null;
+
   return (
-    <div className="min-h-screen bg-[#F9FAFB] font-sans pb-20 overflow-x-hidden">
-      {loading && <Loader />}
-      {IsModalOpen && <CancelOrder setIsModalOpen={setIsModalOpen} />}
+    <div className="min-h-screen bg-slate-50 pb-20">
+      {isModalOpen && <CancelOrder setIsModalOpen={setIsModalOpen} />}
 
-      {/* --- HEADER --- */}
-      <div className="relative bg-[#0F1117] pt-12 pb-44 px-4 overflow-hidden">
-        <div 
-          className="absolute inset-0 opacity-15 pointer-events-none"
-          style={{ backgroundImage: `radial-gradient(circle, #555 1px, transparent 1px)`, backgroundSize: '24px 24px' }}
-        ></div>
+      {/* Header */}
+      <header className="relative overflow-hidden bg-[#0F1117] px-4 pb-32 pt-8">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-20"
+          style={{ backgroundImage: "radial-gradient(circle, #666 1px, transparent 1px)", backgroundSize: "24px 24px" }}
+        />
+        <div className="pointer-events-none absolute -top-24 left-1/2 h-64 w-[36rem] -translate-x-1/2 rounded-full bg-[#F44B61]/20 blur-3xl" />
 
-        <div className="relative z-10 max-w-4xl mx-auto">
-          <button 
+        <div className="relative mx-auto max-w-3xl">
+          <button
             onClick={() => router.back()}
-            className="mb-8 flex items-center gap-2 text-xs sm:text-sm font-bold text-gray-400 hover:text-white transition-all bg-white/5 py-2 px-4 rounded-xl border border-white/10"
+            className="mb-8 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 py-1.5 pl-2.5 pr-4 text-sm font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
           >
-            <HiOutlineChevronLeft className="w-4 h-4" /> Back
+            <HiOutlineChevronLeft className="h-4 w-4" /> Back
           </button>
 
           <div className="text-center">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 border border-white/10 text-white text-[10px] font-bold uppercase tracking-[0.2em] mb-6">
-              <HiOutlineCube className="w-4 h-4 text-orange-400" /> Shipment Tracking
-            </div>
-            <h1 className="text-[clamp(2.5rem,8vw,4.5rem)] font-[950] text-white mb-4 leading-[1.1] tracking-tighter">
-              Track Your Order
-            </h1>
+            <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl">Track your order</h1>
+            <p className="mx-auto mt-3 max-w-md text-sm text-slate-400 sm:text-base">
+              Enter your order ID to see where your package is right now.
+            </p>
           </div>
         </div>
-      </div>
+      </header>
 
-      <div className="max-w-3xl mx-auto px-4 -mt-32 relative z-20">
-        {/* --- SEARCH CARD --- */}
-        <div className="bg-white rounded-[2.5rem] sm:rounded-[3.5rem] shadow-2xl shadow-black/5 p-6 sm:p-10 border border-white">
-          <div className="flex bg-gray-100/80 p-1.5 rounded-2xl mb-8">
-            {["tracking", "order"].map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`flex-1 flex items-center justify-center gap-2 py-3.5 sm:py-4 rounded-xl text-[10px] sm:text-[11px] font-bold uppercase tracking-widest transition-all ${
-                  activeTab === tab ? "bg-white text-[#F44B61] shadow-md" : "text-gray-400 hover:text-gray-600"
-                }`}
-              >
-                {tab === "tracking" ? <HiOutlineTag className="w-4 h-4" /> : <HiOutlineShoppingBag className="w-4 h-4" />}
-                <span className="hidden sm:inline">{tab === "tracking" ? "Tracking Number" : "Order Number"}</span>
-              </button>
-            ))}
-          </div>
-
-          <form onSubmit={handleSearch}>
-            <div className="flex flex-col sm:flex-row gap-3">
+      <main className="relative z-10 mx-auto -mt-20 max-w-3xl px-4">
+        {/* Search */}
+        <form
+          onSubmit={handleSubmit}
+          className="rounded-3xl border border-slate-100 bg-white p-4 shadow-xl shadow-slate-900/5 sm:p-6"
+        >
+          <label htmlFor="order-id" className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
+            Order ID
+          </label>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="relative flex-1">
+              <HiOutlineMagnifyingGlass className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
               <input
+                id="order-id"
+                ref={inputRef}
                 type="text"
-                placeholder={activeTab === "tracking" ? "e.g. LE123456789" : "e.g. #ORD-9921"}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="Paste your full ID or the last 8 characters"
                 value={orderId}
                 onChange={(e) => setOrderId(e.target.value)}
-                className="flex-1 bg-gray-50 border-2 border-transparent rounded-2xl px-6 py-4 outline-none focus:border-[#F44B61]/20 focus:bg-white transition-all font-bold text-base sm:text-lg"
+                className="w-full rounded-2xl border-2 border-slate-200 bg-slate-50 py-3.5 pl-12 pr-24 text-base font-semibold text-slate-900 outline-none transition placeholder:text-sm placeholder:font-normal placeholder:text-slate-400 focus:border-[#F44B61] focus:bg-white"
               />
-              <button
-                type="submit"
-                className="bg-[#F44B61] text-white px-10 py-4 rounded-2xl font-bold uppercase tracking-widest hover:bg-black transition-all"
-              >
-                Track
-              </button>
+              <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1">
+                {orderId ? (
+                  <button type="button" onClick={clearAll} aria-label="Clear" className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                    <HiXMark className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <button type="button" onClick={pasteFromClipboard} className="flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+                    <HiOutlineClipboard className="h-4 w-4" /> Paste
+                  </button>
+                )}
+              </div>
             </div>
-          </form>
-        </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="rounded-2xl bg-[#F44B61] px-8 py-3.5 font-bold text-white shadow-lg shadow-[#F44B61]/25 transition hover:bg-[#e03a50] active:scale-[0.98] disabled:opacity-70"
+            >
+              {loading ? "Searching…" : "Track order"}
+            </button>
+          </div>
 
-        {/* --- RESULTS SECTION --- */}
+          {recent.length > 0 && !myOrder && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-400">Recent:</span>
+              {recent.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => search(r)}
+                  className="rounded-full bg-slate-100 px-3 py-1 font-mono text-xs font-semibold text-slate-600 transition hover:bg-slate-200"
+                >
+                  #{r}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="mt-4 text-xs text-slate-400">
+            You can find your order ID in your confirmation email or under <span className="font-semibold text-slate-500">My orders</span>.
+          </p>
+        </form>
+
+        {/* Loading skeleton */}
+        {loading && !myOrder && (
+          <div className="mt-6 animate-pulse space-y-4 rounded-3xl border border-slate-100 bg-white p-6">
+            <div className="h-5 w-1/3 rounded bg-slate-100" />
+            <div className="h-16 rounded-2xl bg-slate-100" />
+            <div className="h-24 rounded-2xl bg-slate-100" />
+          </div>
+        )}
+
+        {/* Error */}
+        {!loading && error && trackedId && (
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mt-6 flex items-start gap-4 rounded-3xl border border-red-100 bg-white p-6"
+          >
+            <div className="rounded-2xl bg-red-50 p-3 text-red-500">
+              <HiOutlineExclamationCircle className="h-6 w-6" />
+            </div>
+            <div>
+              <p className="font-bold text-slate-900">We couldn&apos;t find that order</p>
+              <p className="mt-1 text-sm text-slate-500">
+                {typeof error === "string" ? error : "Please check the ID and try again."} Make sure you&apos;re signed in to
+                the account that placed the order.
+              </p>
+            </div>
+          </motion.div>
+        )}
+
+        {/* Result */}
         <AnimatePresence mode="wait">
-          {myOrder?._id && (
-            <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} className="mt-8">
-              <div className="bg-white rounded-[2.5rem] sm:rounded-[3.5rem] p-8 sm:p-12 border border-gray-100 shadow-sm overflow-hidden">
-                <div className="flex flex-col sm:flex-row justify-between items-start gap-6 mb-16">
-                  
-                  {/* FEATURE 1: PRODUCT IMAGE DISPLAY */}
-                  <div className="flex flex-wrap gap-3">
-                    {myOrder.items?.map((item, i) => (
-                      <div key={i} className="flex items-center gap-3 bg-gray-50 p-2 pr-4 rounded-2xl border border-gray-100">
-                        <img src={item.image} className="w-12 h-12 rounded-xl object-cover shadow-sm" alt="" />
-                        <div className="hidden sm:block">
-                          <p className="font-black text-[10px] text-gray-900 leading-tight w-24 truncate">{item.title}</p>
-                          <p className="text-[9px] text-gray-400 font-bold uppercase">Qty: {item.quantity}</p>
-                        </div>
-                      </div>
-                    ))}
+          {myOrder?._id && !error && (
+            <motion.div
+              key={myOrder._id}
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-6 space-y-4"
+            >
+              {/* Summary + timeline */}
+              <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm sm:p-8">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Order</p>
+                    <button onClick={copyId} title="Copy full order ID" className="font-mono text-lg font-bold text-slate-900 hover:text-[#F44B61]">
+                      #{shortId(myOrder._id)}
+                    </button>
+                    {placedOn && <p className="mt-0.5 text-xs text-slate-400">Placed on {placedOn}</p>}
                   </div>
-
-                  <span className={`px-5 py-2 rounded-full text-[10px] font-bold uppercase tracking-widest ${statusConfig[currentStatus]?.light} ${statusConfig[currentStatus]?.text} border ${statusConfig[currentStatus]?.border}`}>
-                    {currentStatus}
+                  <span className={`rounded-full px-4 py-1.5 text-xs font-bold uppercase tracking-wider ring-1 ${STATUS_STYLE[status]}`}>
+                    {status}
                   </span>
                 </div>
-                
-                {/* Responsive Timeline */}
-                <div className="relative px-2 mb-20">
-                  <div className="absolute top-1/2 left-0 w-full h-1 bg-gray-100 -translate-y-1/2 rounded-full"></div>
-                  {!isCanceled && (
-                    <motion.div 
-                      initial={{ width: 0 }}
-                      animate={{ width: `${(currentIndex / (timelineStatuses.length - 1)) * 100}%` }}
-                      style={{ backgroundColor: activeColor }}
-                      className="absolute top-1/2 left-0 h-1 -translate-y-1/2 rounded-full transition-all duration-1000"
-                    />
-                  )}
 
-                  <div className="relative flex justify-between">
-                    {timelineStatuses.map((status, idx) => {
-                      const isPastOrCurrent = idx <= currentIndex && !isCanceled;
+                <p className="mt-5 text-sm font-medium text-slate-600">{STATUS_MESSAGE[status]}</p>
+
+                {isCancelled ? (
+                  <div className="mt-6 flex items-center gap-3 rounded-2xl bg-red-50 p-4 text-sm font-semibold text-red-600">
+                    <HiOutlineXCircle className="h-6 w-6 shrink-0" /> This order was cancelled and won&apos;t be shipped.
+                  </div>
+                ) : (
+                  <ol className="mt-8 grid grid-cols-1 gap-0 sm:grid-cols-4">
+                    {STEPS.map((step, idx) => {
+                      const done = idx < currentIndex || (idx === currentIndex && status === "Delivered");
+                      const active = idx === currentIndex && !done;
+                      const reached = idx <= currentIndex;
+                      const Icon = step.icon;
                       return (
-                        <div key={status} className="flex flex-col items-center">
-                          <div 
-                            style={{ backgroundColor: isPastOrCurrent ? statusConfig[status]?.color : "#fff" }}
-                            className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center border-4 z-10 transition-all duration-500 ${isPastOrCurrent ? "border-white shadow-xl scale-110 text-white" : "border-gray-50 text-gray-300"}`}
+                        <li key={step.key} className="relative flex gap-4 pb-6 last:pb-0 sm:flex-col sm:items-center sm:gap-0 sm:pb-0 sm:text-center">
+                          {/* connectors */}
+                          {idx < STEPS.length - 1 && (
+                            <>
+                              <span className={`absolute left-5 top-10 h-[calc(100%-2.5rem)] w-0.5 sm:hidden ${idx < currentIndex ? "bg-[#F44B61]" : "bg-slate-200"}`} />
+                              <span className={`absolute left-1/2 top-5 hidden h-0.5 w-full sm:block ${idx < currentIndex ? "bg-[#F44B61]" : "bg-slate-200"}`} />
+                            </>
+                          )}
+                          <span
+                            className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition ${
+                              reached ? "bg-[#F44B61] text-white" : "bg-slate-100 text-slate-400"
+                            } ${active ? "ring-4 ring-[#F44B61]/20" : ""}`}
                           >
-                            {idx === 0 && <HiOutlineClock className="w-5 h-5 sm:w-6 sm:h-6" />}
-                            {idx === 1 && <HiOutlineClipboardDocumentCheck className="w-5 h-5 sm:w-6 sm:h-6" />}
-                            {idx === 2 && <HiOutlineTruck className="w-5 h-5 sm:w-6 sm:h-6" />}
-                            {idx === 3 && <HiOutlineCube className="w-5 h-5 sm:w-6 sm:h-6" />}
+                            {done ? <HiOutlineCheck className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
+                          </span>
+                          <div className="sm:mt-3">
+                            <p className={`text-sm font-bold ${reached ? "text-slate-900" : "text-slate-400"}`}>{step.label}</p>
+                            <p className={`text-xs ${active ? "text-[#F44B61]" : "text-slate-400"}`}>{active ? "Current step" : step.hint}</p>
                           </div>
-                          <p className={`absolute -bottom-10 text-[9px] sm:text-[10px] font-bold uppercase tracking-tight whitespace-nowrap ${isPastOrCurrent ? "text-gray-900" : "text-gray-300"}`}>
-                            {status}
-                          </p>
-                        </div>
+                        </li>
                       );
                     })}
-                  </div>
-                </div>
+                  </ol>
+                )}
 
-                {/* FEATURE 2: CANCEL BUTTON */}
                 {canCancel && (
-                  <div className="mt-12 pt-8 border-t border-dashed border-gray-100 flex flex-col items-center">
+                  <div className="mt-8 flex flex-col items-start justify-between gap-3 border-t border-dashed border-slate-200 pt-5 sm:flex-row sm:items-center">
+                    <p className="text-xs text-slate-500">Changed your mind? You can cancel until the order is confirmed.</p>
                     <button
                       onClick={() => cancelOrderHandler(myOrder._id)}
-                      className="group flex items-center gap-2 px-8 py-3.5 rounded-2xl bg-red-50 text-red-500 font-bold text-xs hover:bg-red-500 hover:text-white transition-all duration-300 border border-red-100 shadow-sm"
+                      className="inline-flex items-center gap-2 rounded-xl border border-red-100 bg-red-50 px-5 py-2.5 text-sm font-bold text-red-600 transition hover:bg-red-500 hover:text-white"
                     >
-                      <HiOutlineXCircle className="w-5 h-5 transition-transform group-hover:rotate-90" />
-                      Cancel Order
+                      <HiOutlineXCircle className="h-5 w-5" /> Cancel order
                     </button>
                   </div>
                 )}
+              </section>
 
-                {/* Info Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-20">
-                  <div className="p-8 bg-gray-50 rounded-[2.5rem] border border-gray-100 flex items-start gap-5">
-                    <div className="p-3.5 bg-white rounded-2xl shadow-sm"><HiOutlineMapPin style={{ color: activeColor }} className="w-6 h-6" /></div>
-                    <div className="flex-1 overflow-hidden">
-                      <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Shipping Details</p>
-                      <p className="font-bold text-gray-900 text-base mb-1 truncate">{myOrder.address?.firstName} {myOrder.address?.lastName}</p>
-                      <p className="text-gray-500 text-xs truncate">{myOrder.address?.address}</p>
-                    </div>
-                  </div>
+              {/* Items */}
+              {myOrder.items?.length > 0 && (
+                <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm sm:p-8">
+                  <h2 className="mb-4 text-sm font-bold uppercase tracking-wider text-slate-500">
+                    Items ({myOrder.items.length})
+                  </h2>
+                  <ul className="divide-y divide-slate-100">
+                    {myOrder.items.map((item, i) => (
+                      <li key={i} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
+                        <img src={item.image} alt="" className="h-16 w-16 rounded-xl bg-slate-50 object-cover" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-slate-900">{item.title}</p>
+                          <p className="text-xs text-slate-500">
+                            Qty {item.quantity}
+                            {item.size ? ` · ${item.size}` : ""}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
 
-                  <div style={{ backgroundColor: activeColor }} className="p-8 rounded-[2.5rem] text-white flex flex-col justify-between transition-all duration-700">
-                    <div className="flex justify-between items-start mb-8">
-                      <div className="p-3 bg-white/20 rounded-2xl"><HiOutlineShoppingBag className="w-7 h-7" /></div>
-                      <p className="text-xs font-bold uppercase tracking-widest">{myOrder.paymentMethod}</p>
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold text-white/60 uppercase tracking-widest">Total Amount</p>
-                      <p className="text-3xl font-[900] tracking-tighter leading-none">${myOrder.finalPrice?.toFixed(2)}</p>
-                    </div>
+              {/* Delivery + payment */}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <section className="rounded-3xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
+                  <div className="mb-3 flex items-center gap-2 text-slate-500">
+                    <HiOutlineMapPin className="h-5 w-5" />
+                    <h2 className="text-xs font-bold uppercase tracking-wider">Delivering to</h2>
                   </div>
-                </div>
+                  <p className="font-bold text-slate-900">
+                    {myOrder.address?.firstName} {myOrder.address?.lastName}
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-500">
+                    {myOrder.address?.address}
+                    {myOrder.address?.city ? `, ${myOrder.address.city}` : ""}
+                  </p>
+                  {myOrder.address?.phone && <p className="mt-1 text-sm text-slate-500">{myOrder.address.phone}</p>}
+                </section>
+
+                <section className="rounded-3xl bg-[#0F1117] p-5 text-white shadow-sm sm:p-6">
+                  <div className="mb-3 flex items-center gap-2 text-slate-400">
+                    <HiOutlineCreditCard className="h-5 w-5" />
+                    <h2 className="text-xs font-bold uppercase tracking-wider">{myOrder.paymentMethod || "Payment"}</h2>
+                  </div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">Total</p>
+                  <p className="mt-1 text-3xl font-black tracking-tight">${Number(myOrder.finalPrice || 0).toFixed(2)}</p>
+                </section>
               </div>
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
+      </main>
       <Toaster position="top-center" />
     </div>
   );

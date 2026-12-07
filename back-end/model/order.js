@@ -36,6 +36,11 @@ const orderItemSchema = new mongoose.Schema(
       required: true,
       min: 1,
     },
+
+    size: {
+      type: String,
+      default: null,
+    },
   },
   { _id: false },
 );
@@ -108,9 +113,22 @@ const orderSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+
+    // coupon applied at checkout; finalPrice already has it deducted
+    coupon: {
+      type: new mongoose.Schema(
+        { code: String, description: String, discount: Number },
+        { _id: false },
+      ),
+      default: null,
+    },
   },
   { timestamps: true },
 );
+
+// "my orders": filter by user (+ status), newest first
+orderSchema.index({ userId: 1, createdAt: -1 });
+orderSchema.index({ userId: 1, orderStatus: 1, createdAt: -1 });
 
 const Order = mongoose.model("Order", orderSchema);
 export default Order;

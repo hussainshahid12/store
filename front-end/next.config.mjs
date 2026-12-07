@@ -4,6 +4,7 @@ const nextConfig = {
   // allowedDevOrigins: ["192.168.0.104" , "pakbazar.vercel.app"],
 
 images: {
+    qualities: [70, 75, 80],
     remotePatterns: [
       {
         protocol: 'https',
@@ -21,7 +22,17 @@ images: {
   },
 
   // 🔥 ADD THIS (IMPORTANT)
- async rewrites() {
+ async redirects() {
+    return [
+      { source: "/signUp", destination: "/sign-up", permanent: true },
+      { source: "/verify_otp", destination: "/verify-otp", permanent: true },
+      { source: "/resend_otp", destination: "/resend-otp", permanent: true },
+      { source: "/terms", destination: "/terms-condition", permanent: true },
+      { source: "/privacy", destination: "/privacy-policy", permanent: true },
+    ];
+  },
+
+  async rewrites() {
     return [
       {
         source: "/api/:path*",

@@ -6,13 +6,16 @@ import {
   HiCheck,
   HiArrowRight,
   HiShoppingBag,
-  HiOutlineClipboardDocumentCheck,
+  HiOutlineEnvelope,
+  HiOutlineCube,
+  HiOutlineTruck,
+  HiOutlineLockClosed,
   HiOutlineArrowPath,
 } from "react-icons/hi2";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useDispatch } from "react-redux";
-import { fetchCartItems } from "../../../lib/features/cartSlice/cart";
+import { apiSlice } from "../../../lib/api/apiSlice";
+import { useSearchParams } from "next/navigation";
 
 // 1. The Internal Content Component
 const SuccessContent = () => {
@@ -23,8 +26,8 @@ const SuccessContent = () => {
   const orderId = searchParams.get("order_id") || "ORD-7721902";
 
   useEffect(() => {
-    // Refresh cart items to ensure the UI reflects the now-empty cart
-    dispatch(fetchCartItems());
+    // Cart is now empty server-side: drop the stale cached copy
+    dispatch(apiSlice.util.invalidateTags(["Cart"]));
 
     // Smooth scroll to top on mount
     window.scrollTo(0, 0);
@@ -49,121 +52,120 @@ const SuccessContent = () => {
     visible: { opacity: 1, y: 0 },
   };
 
+  const steps = [
+    { icon: HiOutlineEnvelope, title: "Confirmation email", text: "A receipt is on its way. Check your inbox or spam folder." },
+    { icon: HiOutlineCube, title: "We pack your order", text: "Your items are prepared and handed to our courier." },
+    { icon: HiOutlineTruck, title: "Delivery & payment", text: "Pay cash when your order arrives at your door." },
+  ];
+
   return (
-    <div className="relative min-h-screen w-full bg-[#FDFDFD] flex flex-col items-center py-12 px-6">
-      {/* Abstract Background Shapes for a "Professional" feel */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-[-10%] right-[-5%] w-[300px] h-[300px] rounded-full bg-green-50/50 blur-3xl" />
-        <div className="absolute bottom-[10%] left-[-5%] w-[250px] h-[250px] rounded-full bg-blue-50/50 blur-3xl" />
-      </div>
+    <div className="min-h-screen w-full bg-[#f3f4f7] text-slate-900">
+      {/* Header */}
+      <header className="bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 text-white">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Link href="/" aria-label="Pak Bazar home" className="flex items-center gap-1.5 text-xl font-extrabold tracking-tight">
+            <span className="rounded-lg bg-primary px-2 py-0.5">Pak</span>
+            <span>Bazar</span>
+          </Link>
+          <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+            <HiOutlineLockClosed className="h-4 w-4" /> <span className="hidden sm:inline">Secure checkout</span>
+          </span>
+        </div>
+      </header>
 
-      <motion.div
-        variants={containerVars}
-        initial="hidden"
-        animate="visible"
-        className="relative z-10 w-full max-w-[520px] bg-white border border-gray-100 shadow-[0_20px_50px_rgba(0,0,0,0.05)] rounded-[2.5rem]"
-      >
-        {/* Animated Top Progress Accent */}
+      <main className="mx-auto w-full max-w-xl px-4 py-10 sm:py-14">
         <motion.div
-          initial={{ width: 0 }}
-          animate={{ width: "100%" }}
-          transition={{ duration: 1, ease: "easeInOut" }}
-          className="h-1.5 bg-gradient-to-r from-green-400 to-emerald-500 rounded-t-full"
-        />
+          variants={containerVars}
+          initial="hidden"
+          animate="visible"
+          className="overflow-hidden rounded-3xl bg-white shadow-[0_8px_30px_rgba(15,23,42,0.07)]"
+        >
+          <div className="h-1.5 bg-gradient-to-r from-green-400 to-emerald-500" />
 
-        <div className="pt-12 pb-8 px-8 md:px-12 text-center">
-          {/* Success Checkmark Circle */}
-          <motion.div
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
-            className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-green-50 mb-6"
-          >
-            <div className="w-14 h-14 rounded-full bg-green-500 flex items-center justify-center shadow-lg shadow-green-200">
-              <HiCheck className="h-8 w-8 text-white stroke-[2]" />
-            </div>
-          </motion.div>
-
-          <motion.h1
-            variants={itemVars}
-            className="text-3xl font-extrabold text-gray-900 mb-3 tracking-tight"
-          >
-            Thank You!
-          </motion.h1>
-
-          <motion.p
-            variants={itemVars}
-            className="text-gray-500 text-base mb-8 leading-relaxed"
-          >
-            Your order has been received and is now being processed. Check your
-            email for the receipt.
-          </motion.p>
-
-          {/* Receipt-style Order Info */}
-          <motion.div
-            variants={itemVars}
-            className="bg-gray-50 rounded-3xl p-5 border border-gray-100 flex flex-col gap-3 mb-8"
-          >
-            <div className="flex justify-between items-center text-sm">
-              <span className="text-gray-400 font-medium uppercase tracking-wider text-[10px]">
-                Order Number
-              </span>
-              <span className="font-mono font-bold text-gray-900">
-                {orderId.slice(-8).toUpperCase()}
-              </span>
-            </div>
-            <div className="h-[1px] w-full border-t border-dashed border-gray-200" />
-            <div className="flex justify-between items-center text-sm">
-              <span className="text-gray-400 font-medium uppercase tracking-wider text-[10px]">
-                Status
-              </span>
-              <span className="flex items-center gap-1.5 text-emerald-600 font-bold bg-emerald-50 px-3 py-1 rounded-full text-xs">
-                <HiOutlineArrowPath className="animate-spin-slow h-3 w-3" />
-                Processing
-              </span>
-            </div>
-          </motion.div>
-
-          {/* Action Buttons */}
-          <div className="flex flex-col gap-3">
+          <div className="px-6 pb-8 pt-10 text-center sm:px-10">
             <motion.div
-              variants={itemVars}
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.99 }}
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
+              className="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full bg-green-50"
             >
-              <Link
-                href="/track-order"
-                className="flex items-center justify-center w-full bg-gray-900 text-white py-4.5 rounded-2xl font-bold shadow-xl shadow-gray-200 hover:bg-black transition-all h-[56px]"
-              >
-                Track My Order
-                <HiArrowRight className="ml-2 h-4 w-4" />
-              </Link>
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-green-500 shadow-lg shadow-green-200">
+                <HiCheck className="h-8 w-8 text-white" />
+              </div>
             </motion.div>
 
-            <motion.div
-              variants={itemVars}
-              whileHover={{ scale: 1.01 }}
-              whileTap={{ scale: 0.99 }}
-            >
-              <Link
-                href="/"
-                className="flex items-center justify-center w-full bg-white text-gray-600 py-4.5 rounded-2xl font-bold border border-gray-200 hover:bg-gray-50 transition-all h-[56px]"
-              >
-                <HiShoppingBag className="mr-2 h-4 w-4" />
-                Back to Shopping
-              </Link>
+            <motion.h1 variants={itemVars} className="mb-2 text-3xl font-extrabold tracking-tight">
+              Thank you for your order!
+            </motion.h1>
+            <motion.p variants={itemVars} className="mb-8 text-sm leading-relaxed text-slate-500 sm:text-base">
+              Your order has been received and is being processed.
+            </motion.p>
+
+            {/* Order info */}
+            <motion.div variants={itemVars} className="mb-8 divide-y divide-dashed divide-slate-200 rounded-2xl border border-slate-100 bg-slate-50 px-5 text-left">
+              <div className="flex items-center justify-between py-4">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Order number</span>
+                <span className="font-mono text-base font-bold">#{orderId.slice(-8).toUpperCase()}</span>
+              </div>
+              <div className="flex items-center justify-between py-4">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Status</span>
+                <span className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-600">
+                  <HiOutlineArrowPath className="h-3 w-3 animate-spin-slow" />
+                  Processing
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-4">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Payment</span>
+                <span className="text-sm font-bold">Cash on delivery</span>
+              </div>
             </motion.div>
+
+            {/* What happens next */}
+            <motion.div variants={itemVars} className="mb-8 text-left">
+              <h2 className="mb-3 text-sm font-bold uppercase tracking-wider text-slate-400">What happens next</h2>
+              <ul className="space-y-3">
+                {steps.map(({ icon: Icon, title, text }) => (
+                  <li key={title} className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">{title}</p>
+                      <p className="text-sm text-slate-500">{text}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </motion.div>
+
+            {/* Actions */}
+            <div className="flex flex-col gap-3">
+              <motion.div variants={itemVars} whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.99 }}>
+                <Link
+                  href="/track-order"
+                  className="flex h-14 w-full items-center justify-center rounded-2xl bg-slate-900 font-bold text-white shadow-xl shadow-slate-200 transition-all hover:bg-black"
+                >
+                  Track my order
+                  <HiArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </motion.div>
+              <motion.div variants={itemVars} whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.99 }}>
+                <Link
+                  href="/"
+                  className="flex h-14 w-full items-center justify-center rounded-2xl border border-slate-200 bg-white font-bold text-slate-600 transition-all hover:bg-slate-50"
+                >
+                  <HiShoppingBag className="mr-2 h-4 w-4" />
+                  Continue shopping
+                </Link>
+              </motion.div>
+            </div>
           </div>
-        </div>
+        </motion.div>
 
-        {/* Footer Note */}
-        <div className="pb-10 px-8 text-center">
-          <p className="text-[11px] text-gray-400 flex items-center justify-center gap-1">
-            <HiOutlineClipboardDocumentCheck className="h-3 w-3" />
-            Secure checkout by YourBrand™
-          </p>
-        </div>
-      </motion.div>
+        <p className="mt-6 text-center text-xs text-slate-400">
+          Need help? Keep your order number handy when contacting support.
+        </p>
+      </main>
     </div>
   );
 };

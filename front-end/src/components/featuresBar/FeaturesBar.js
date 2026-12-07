@@ -8,8 +8,8 @@ const features = [
     id: 1,
     title: "Free Shipping",
     description: "On orders over 5000",
-    iconColor: "text-indigo-600",
-    bgColor: "bg-indigo-50",
+    iconColor: "text-primary",
+    bgColor: "bg-primary-soft",
     icon: (
       <svg
         fill="none"

@@ -1,24 +1,17 @@
 import Jwt from "jsonwebtoken";
-import customErrorHandler from "../errorHanlding/error.js";
+import AppError from "../utils/AppError.js";
+
+const readToken = (req) =>
+  req.cookies?.JWT_Token || req.headers.authorization?.split(" ")[1];
 
 export const Auth = (req, res, next) => {
-  console.log("fire");
+  const token = readToken(req);
+  if (!token) return next(new AppError("Please log in to continue", 401));
+
   try {
-    const token =
-      req.cookies?.JWT_Token || req.headers.authorization?.split(" ")[1];
-
-    if (!token) {
-      console.log("token failed");
-      return res.status(401).json({ message: "No token.." });
-    }
-
-    const decoded = Jwt.verify(token, process.env.JWT_SECURITY);
-    console.log("token pass");
-
-    req.user = decoded;
-
+    req.user = Jwt.verify(token, process.env.JWT_SECURITY);
     next();
-  } catch (err) {
-    return res.status(401).json({ message: "Invalid token" });
+  } catch {
+    next(new AppError("Session expired. Please log in again", 401));
   }
 };

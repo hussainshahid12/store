@@ -10,37 +10,60 @@ import {
   FaPhoneFlip,
 } from "react-icons/fa6";
 import { IoMailOutline } from "react-icons/io5";
+import { FaCcVisa, FaCcMastercard, FaCcPaypal } from "react-icons/fa";
 
 const Footer = () => {
   const currentYear = new Date().getFullYear();
 
   const footerLinks = {
     shop: [
+      { name: "All Products", href: "/shop" },
       { name: "New Arrivals", href: "/new-arrivals" },
       { name: "Best Sellers", href: "/best-sellers" },
-      { name: "Accessories", href: "/accessories" },
-      { name: "Offers", href: "/offers" },
+      { name: "Today's Deals", href: "/todays-deals" },
+      { name: "Wishlist", href: "/wishlist" },
     ],
     support: [
-      { name: "Order Status", href: "/orders" },
-      { name: "Shipping Info", href: "/shipping" },
-      { name: "Returns", href: "/returns" },
+      { name: "Track Order", href: "/track-order" },
+      { name: "My Orders", href: "/my-orders" },
+      { name: "FAQ", href: "/faq" },
+      { name: "Blog", href: "/blog" },
       { name: "Contact Us", href: "/contact" },
     ],
   };
 
   return (
-    <footer className="bg-gradient-to-b from-[#f8fafc] to-[#eef2f7] text-slate-600 pt-20 pb-10 border-t border-slate-200">
+    <footer className="mt-auto w-full bg-slate-900 text-slate-300 pt-16 pb-8 relative overflow-hidden">
       <div className="max-w-7xl mx-auto px-6">
+        {/* Newsletter */}
+        <div className="flex flex-col md:flex-row items-center justify-between gap-6 rounded-2xl bg-slate-800/60 border border-slate-700 p-6 md:p-8 mb-14">
+          <div>
+            <h3 className="text-xl font-bold text-white">Join the Pak Bazar family</h3>
+            <p className="text-sm text-slate-400 mt-1">Get exclusive deals and new arrivals straight to your inbox.</p>
+          </div>
+          <form onSubmit={(e) => e.preventDefault()} className="flex w-full md:w-auto gap-2">
+            <input
+              type="email"
+              required
+              placeholder="Your email address"
+              aria-label="Email address"
+              className="flex-1 md:w-72 rounded-xl bg-slate-900 border border-slate-700 px-4 py-3 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-primary"
+            />
+            <button type="submit" className="rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-white hover:opacity-90 transition">
+              Subscribe
+            </button>
+          </form>
+        </div>
+
         {/* Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-14 mb-16">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-12">
           {/* Brand */}
           <div className="space-y-6">
             <Link href="/" className="text-3xl font-black tracking-tight">
               <span className="bg-primary text-white px-2 py-1 rounded-md">
                 Pak
               </span>
-              <span className="text-slate-900 ml-1 font-bold">Bazar</span>
+              <span className="text-white ml-1 font-bold">Bazar</span>
             </Link>
 
             <p className="text-slate-500 text-sm leading-relaxed max-w-xs mt-3">
@@ -54,9 +77,9 @@ const Footer = () => {
                 <Link
                   key={index}
                   href="#"
-                  className="group w-10 h-10 flex items-center justify-center rounded-xl bg-white border border-slate-200 shadow-sm hover:bg-primary transition-all duration-300"
+                  className="group w-10 h-10 flex items-center justify-center rounded-xl bg-slate-800 border border-slate-700 hover:bg-primary transition-all duration-300"
                 >
-                  <Icon className="text-slate-500 group-hover:text-white transition" />
+                  <Icon className="text-slate-300 group-hover:text-white transition" />
                 </Link>
               ))}
             </div>
@@ -64,7 +87,7 @@ const Footer = () => {
 
           {/* Shop */}
           <div>
-            <h4 className="text-xs font-bold tracking-[0.2em] text-slate-900 mb-6 uppercase">
+            <h4 className="text-xs font-bold tracking-[0.2em] text-white mb-6 uppercase">
               Shop
             </h4>
             <ul className="space-y-3">
@@ -83,7 +106,7 @@ const Footer = () => {
 
           {/* Support */}
           <div>
-            <h4 className="text-xs font-bold tracking-[0.2em] text-slate-900 mb-6 uppercase">
+            <h4 className="text-xs font-bold tracking-[0.2em] text-white mb-6 uppercase">
               Support
             </h4>
             <ul className="space-y-3">
@@ -102,7 +125,7 @@ const Footer = () => {
 
           {/* Contact */}
           <div className="space-y-6">
-            <h4 className="text-xs font-bold tracking-[0.2em] text-slate-900 uppercase">
+            <h4 className="text-xs font-bold tracking-[0.2em] text-white uppercase">
               Contact
             </h4>
 
@@ -118,31 +141,35 @@ const Footer = () => {
               </div>
             </div>
 
-            <p className="text-xs text-slate-400 pt-4 border-t border-slate-200">
+            <p className="text-xs text-slate-400 pt-4 border-t border-slate-700">
               Support available 24/7
             </p>
           </div>
         </div>
 
         {/* Bottom */}
-        <div className="border-t border-slate-200 pt-6 flex flex-col md:flex-row justify-between items-center gap-4">
+        <div className="border-t border-slate-700 pt-6 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-xs text-slate-400">
             © {currentYear} Pak Bazar. All rights reserved.
           </p>
 
           <div className="flex items-center gap-6">
             <Link
-              href="#"
+              href="/privacy-policy"
               className="text-xs text-slate-400 hover:text-primary"
             >
               Privacy
             </Link>
             <Link
-              href="#"
+              href="/terms-condition"
               className="text-xs text-slate-400 hover:text-primary"
             >
               Terms
             </Link>
+
+            <div className="flex items-center gap-2 text-2xl text-slate-400" aria-label="Accepted payment methods">
+              <FaCcVisa /> <FaCcMastercard /> <FaCcPaypal />
+            </div>
 
             {/* <div className="flex items-center gap-2 bg-white px-3 py-1 rounded-full border border-slate-200 shadow-sm">
               <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>

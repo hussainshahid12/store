@@ -1,245 +1,281 @@
+import mongoose from "mongoose";
 import Order from "../model/order.js";
 import Cart from "../model/cart.js";
-import customErrorHandler from "../errorHanlding/error.js";
-import mongoose from "mongoose";
-import product from "../model/product.js";
+import Product from "../model/product.js";
+import { sendOrderEmail } from "../email/sendOTP.js";
+import AppError from "../utils/AppError.js";
+import asyncHandler from "../utils/asyncHandler.js";
 import calculatePrice from "../utils/calculations/priceCalculate.js";
+import { resolveSize } from "../utils/productOptions.js";
+import { toCents, fromCents, sumLines, centsToTotals } from "../utils/money.js";
+import { evaluateCoupon, claimCoupon, releaseCoupon, releaseCouponByCode } from "../utils/couponService.js";
+import { requireObjectId, requireInt, isObjectId, EMAIL_RE } from "../utils/validators.js";
+
+const STATUS_GROUPS = {
+  All: null,
+  Active: ["Pending", "Confirmed", "Shipped"],
+  Completed: ["Delivered"],
+  Cancelled: ["Cancelled"],
+};
+
+const PAYMENT_METHODS = ["Cash", "Card"];
+const ADDRESS_FIELDS = ["firstName", "lastName", "phone", "address", "city", "email"];
+
+const validateAddress = (address) => {
+  if (!address || typeof address !== "object") {
+    throw new AppError("Shipping address is required", 400);
+  }
+  const clean = {};
+  for (const f of ADDRESS_FIELDS) {
+    const v = String(address[f] ?? "").trim();
+    if (!v) throw new AppError(`Address ${f} is required`, 400);
+    clean[f] = v.slice(0, 200);
+  }
+  if (!EMAIL_RE.test(clean.email)) throw new AppError("Enter a valid email address", 400);
+  return clean;
+};
 
 class order {
-  static buyNowItem = async (req, res) => {
-    const { productId, quantity } = req.query;
-    console.log("qnty", quantity);
-    console.log("th8s", productId, quantity);
-    try {
-      if (!productId || !quantity) {
-        return res.status(400).json({ message: "Product & quantity required" });
-      }
+  // Price preview for "Buy now" (public)
+  static buyNowItem = asyncHandler(async (req, res) => {
+    const productId = requireObjectId(req.query.productId, "product id");
+    const quantity = requireInt(req.query.quantity, "Quantity");
 
-      const order_product = await product.findById(productId);
+    const prod = await Product.findById(productId);
+    if (!prod) throw new AppError("Product not found", 404);
+    const size = resolveSize(prod, req.query.size);
 
-      if (!order_product) {
-        return res.status(404).json({ message: "Product not found" });
-      }
+    const { totalPrice, discountAmount, finalPrice } = calculatePrice(prod, quantity);
 
-      let items = [
+    res.json({
+      items: [
         {
-          productId: order_product._id,
-          name: order_product.name,
-          price: order_product.price,
+          productId: prod._id,
+          price: prod.price,
           quantity,
-          image: order_product.thumbnail,
-          discountPercent: order_product.discountPercentage,
-          title: order_product.title,
+          image: prod.thumbnail,
+          discountPercent: prod.discountPercentage,
+          title: prod.title,
+          size,
+        },
+      ],
+      totalPrice,
+      discountAmount,
+      finalPrice,
+      message: "success",
+    });
+  });
+
+  static createOrder = asyncHandler(async (req, res) => {
+    const userId = req.user.id;
+    const { paymentMethod } = req.body;
+    const mode = req.query.mode;
+
+    const address = validateAddress(req.body.address);
+    if (!PAYMENT_METHODS.includes(paymentMethod)) {
+      throw new AppError("Select a valid payment method", 400);
+    }
+
+    let items = [];
+    let totals;
+    let cart = null;
+
+    if (mode === "buy-now") {
+      const productId = requireObjectId(req.body.productId, "product id");
+      const quantity = requireInt(req.body.quantity, "Quantity");
+
+      const prod = await Product.findById(productId);
+      if (!prod) throw new AppError("Product not found", 404);
+      const size = resolveSize(prod, req.body.size);
+      if (prod.stock != null && prod.stock < quantity) {
+        throw new AppError(`Only ${prod.stock} left in stock`, 400);
+      }
+
+      items = [
+        {
+          productId: prod._id,
+          title: prod.title,
+          price: prod.price,
+          quantity,
+          image: prod.thumbnail,
+          discountPercent: prod.discountPercentage || 0,
+          size,
         },
       ];
-      // price calculate
-      let { totalPrice, discountAmount, finalPrice } = calculatePrice(
-        order_product,
-        quantity,
-      );
+      totals = calculatePrice(prod, quantity);
+    } else if (mode === "cart") {
+      cart = await Cart.findOne({ userId });
+      if (!cart || cart.items.length === 0) throw new AppError("Cart is empty", 400);
 
-      res.json({
-        items,
-        totalPrice,
-        discountAmount,
-        finalPrice,
-        message: "success",
-      });
-    } catch (err) {
-      customErrorHandler({ status: 500, message: err.message }, req, res);
+      // verify stock for every line before creating anything
+      const products = await Product.find({
+        _id: { $in: cart.items.map((i) => i.productId) },
+      })
+        .select("title stock")
+        .lean();
+      const byId = new Map(products.map((p) => [p._id.toString(), p]));
+      const wanted = new Map();
+      for (const i of cart.items) {
+        const key = i.productId.toString();
+        wanted.set(key, (wanted.get(key) || 0) + i.quantity);
+      }
+      for (const i of cart.items) {
+        const p = byId.get(i.productId.toString());
+        if (!p) throw new AppError(`"${i.title}" is no longer available`, 400);
+        if (p.stock != null && p.stock < wanted.get(i.productId.toString())) {
+          throw new AppError(`Only ${p.stock} of "${p.title}" left in stock`, 400);
+        }
+      }
+
+      items = cart.items.map((i) => i.toObject());
+      // recomputed from the lines, never from the stored totals
+      totals = centsToTotals(sumLines(items));
+    } else {
+      throw new AppError("Invalid checkout mode", 400);
     }
-  };
 
-  static createOrder = async (req, res) => {
+    // Optional coupon: re-validated here (never trust the client's preview),
+    // then reserved atomically so it cannot be over-redeemed.
+    let couponInfo = null;
+    let claimedId = null;
+    if (req.body.couponCode) {
+      const net = toCents(totals.finalPrice);
+      const { coupon, discountCents } = await evaluateCoupon(req.body.couponCode, userId, net);
+      if (!(await claimCoupon(coupon._id, userId))) {
+        throw new AppError("This coupon is no longer available", 400);
+      }
+      claimedId = coupon._id;
+      couponInfo = { code: coupon.code, description: coupon.description, discount: fromCents(discountCents) };
+      totals = { ...totals, finalPrice: fromCents(net - discountCents) };
+    }
+
+    // Create the order first; only then empty the cart (no lost cart on failure)
+    let created;
     try {
-      const userId = req.user.id;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized user" });
-      }
-
-      const { address, paymentMethod, productId, quantity } = req.body;
-      const mode = req.query.mode;
-      console.log(address, paymentMethod, productId, quantity);
-
-      let items = [];
-      let totalPrice = 0;
-      let discountAmount = 0;
-      let finalPrice = 0;
-
-      if (mode === "buy-now") {
-        if (!productId || !quantity) {
-          return res
-            .status(400)
-            .json({ message: "Product & quantity required" });
-        }
-
-        const prod = await product.findById(productId);
-        if (!prod) {
-          return res.status(404).json({ message: "Product not found" });
-        }
-
-        items = [
-          {
-            productId: prod._id,
-            title: prod.title,
-            price: prod.price,
-            quantity: parseInt(quantity),
-            image: prod.thumbnail,
-            discountPercent: prod.discountPercentage,
-          },
-        ];
-        // price calculate
-        let result = calculatePrice(prod, quantity);
-        totalPrice = result.totalPrice;
-        discountAmount = result.discountAmount;
-        finalPrice = result.finalPrice;
-      } else if (mode === "cart") {
-        const cart = await Cart.findOne({ userId });
-        if (!cart || cart.items.length === 0) {
-          return res.status(400).json({ message: "Cart is empty" });
-        }
-
-        items = cart.items;
-        totalPrice = cart.totalPrice;
-        discountAmount = cart.discountAmount;
-        finalPrice = cart.finalPrice;
-
-        // Clear the cart after order creation
-        await Cart.findOneAndUpdate(
-          { userId },
-          {
-            items: [],
-            totalPrice: 0,
-            discountAmount: 0,
-            finalPrice: 0,
-          },
-        );
-      } else {
-        return res.status(400).json({ message: "Invalid mode" });
-      }
-
-      // CREATE ORDER
-      const order = await Order.create({
+      created = await Order.create({
         userId,
-        address, // Ensure your Schema accepts the object: { firstName, lastName, phone, address, city, email }
+        address,
         items,
         paymentMethod,
-        totalPrice,
-        discountAmount,
-        finalPrice,
-        status: "Pending",
-      });
-
-      return res.status(201).json({
-        message: "Order placed successfully",
-        order,
+        ...totals,
+        coupon: couponInfo,
       });
     } catch (err) {
-      console.error("Order Error:", err); // Log the actual error for debugging
-      res.status(500).json({ message: err.message });
+      if (claimedId) await releaseCoupon(claimedId, userId);
+      throw err;
     }
-  };
-  static getMyOrders = async (req, res) => {
-    try {
-      const userId = req.user.id;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized user" });
-      }
 
-      const orders = await Order.find({ userId }).sort({ createdAt: -1 });
-
-      res.status(200).json(orders);
-    } catch (err) {
-      customErrorHandler({ status: 500, message: err.message }, req, res);
+    if (cart) {
+      cart.items = [];
+      cart.totalPrice = 0;
+      cart.discountAmount = 0;
+      cart.finalPrice = 0;
+      await cart.save();
     }
-  };
 
-  static getSingleOrder = async (req, res) => {
-    try {
-      let { id } = req.params;
+    // fire-and-forget: the confirmation email must never block or fail the order
+    sendOrderEmail(created);
 
-      if (!req.user) {
-        return res.status(401).json({ message: "Unauthorized user" });
-      }
+    res.status(201).json({ message: "Order placed successfully", order: created });
+  });
 
-      const userId = req.user.id;
+  // GET /my-orders?page=1&limit=5&status=All|Active|Completed|Cancelled
+  static getMyOrders = asyncHandler(async (req, res) => {
+    const userId = new mongoose.Types.ObjectId(req.user.id);
 
-      let order;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 5));
+    const tab = Object.hasOwn(STATUS_GROUPS, req.query.status) ? req.query.status : "All";
 
-      // ✅ CASE 1: Full ObjectId
-      if (mongoose.Types.ObjectId.isValid(id) && id.length === 24) {
-        order = await Order.findOne({ _id: id, userId });
-      }
+    const filter = { userId, ...(STATUS_GROUPS[tab] && { orderStatus: { $in: STATUS_GROUPS[tab] } }) };
 
-      // ✅ CASE 2: Short ID (last 8 chars)
-      else {
-        order = await Order.findOne({
-          userId,
-          $expr: {
-            $regexMatch: {
-              input: { $toString: "$_id" },
-              regex: id + "$", // match ending
-              options: "i",
-            },
-          },
-        });
-      }
+    // one pass over the user's orders for the tab counts + total spent
+    const [orders, total, summary] = await Promise.all([
+      Order.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Order.countDocuments(filter),
+      Order.aggregate([
+        { $match: { userId } },
+        { $group: { _id: "$orderStatus", count: { $sum: 1 }, spent: { $sum: "$finalPrice" } } },
+      ]),
+    ]);
 
-      if (!order) {
-        return res.status(404).json({ message: "Order not found" });
-      }
+    const byStatus = Object.fromEntries(summary.map((s) => [s._id, s]));
+    const countOf = (statuses) => statuses.reduce((n, s) => n + (byStatus[s]?.count || 0), 0);
+    const counts = {
+      All: summary.reduce((n, s) => n + s.count, 0),
+      Active: countOf(STATUS_GROUPS.Active),
+      Completed: countOf(STATUS_GROUPS.Completed),
+      Cancelled: countOf(STATUS_GROUPS.Cancelled),
+    };
+    const totalSpent = summary
+      .filter((s) => s._id !== "Cancelled")
+      .reduce((sum, s) => sum + s.spent, 0);
 
-      res.status(200).json(order);
-    } catch (err) {
-      customErrorHandler({ status: 500, message: err.message }, req, res);
+    res.status(200).json({
+      orders,
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      counts,
+      totalSpent,
+    });
+  });
+
+  static getSingleOrder = asyncHandler(async (req, res) => {
+    const id = String(req.params.id || "").trim();
+    const userId = req.user.id;
+
+    let found;
+    if (isObjectId(id)) {
+      found = await Order.findOne({ _id: id, userId });
+    } else if (/^[a-f0-9]{4,23}$/i.test(id)) {
+      // short id = last characters of the ObjectId. Hex-only, so the
+      // user input can never inject a regex.
+      found = await Order.findOne({
+        userId,
+        $expr: {
+          $regexMatch: { input: { $toString: "$_id" }, regex: `${id}$`, options: "i" },
+        },
+      });
+    } else {
+      throw new AppError("Invalid order id", 400);
     }
-  };
 
-  static cancelOrder = async (req, res) => {
-    try {
-      const { id } = req.params;
-      const userId = req.user.id;
-      if (!userId) {
-        return res.status(401).json({ message: "Unauthorized user" });
-      }
+    if (!found) throw new AppError("Order not found", 404);
+    res.status(200).json(found);
+  });
 
-      const order = await Order.findOne({ _id: id, userId });
+  static cancelOrder = asyncHandler(async (req, res) => {
+    const id = requireObjectId(req.params.id, "order id");
 
-      if (!order) {
-        return res.status(404).json({ message: "Order not found" });
-      }
-
-      if (order.orderStatus !== "Pending") {
-        return res.status(400).json({
-          message: "Only pending orders can be cancelled",
-        });
-      }
-
-      order.orderStatus = "Cancelled";
-      await order.save();
-
-      // res.status(200).json({
-      //   message: "Order cancelled successfully",
-      //   order,
-      // });
-
-      res.status(200).json(order);
-    } catch (error) {
-      res.status(500).json({ message: error.message });
+    // atomic: only a Pending order owned by this user can flip to Cancelled
+    const updated = await Order.findOneAndUpdate(
+      { _id: id, userId: req.user.id, orderStatus: "Pending" },
+      { $set: { orderStatus: "Cancelled" } },
+      { new: true },
+    );
+    if (updated) {
+      // a cancelled order gives its coupon back
+      if (updated.coupon?.code) await releaseCouponByCode(updated.coupon.code, req.user.id);
+      return res.status(200).json(updated);
     }
-  };
 
-  static getMyOrderAddress = async (req, res) => {
-    try {
-      const userId = req.user.id;
+    const exists = await Order.exists({ _id: id, userId: req.user.id });
+    if (!exists) throw new AppError("Order not found", 404);
+    throw new AppError("Only pending orders can be cancelled", 400);
+  });
 
-      const address = await Order.find({ userId }, { _id: 0, address: 1 });
-
-      res.status(200).json(address);
-    } catch (err) {
-      customErrorHandler({ status: 500, message: err.message }, req, res);
-    }
-  };
+  static getMyOrderAddress = asyncHandler(async (req, res) => {
+    const address = await Order.find({ userId: req.user.id }, { _id: 0, address: 1 })
+      .sort({ createdAt: -1 })
+      .limit(20);
+    res.status(200).json(address);
+  });
 }
 
 export default order;
