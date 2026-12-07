@@ -116,6 +116,26 @@ export default function ProductDetail({ slug }) {
     };
   }, [slug?.id, sendHeartbeat]);
 
+  // Always open a product at the top (not wherever the previous page was scrolled,
+  // e.g. the footer of a long list). Runs again once the product content mounts,
+  // because the skeleton -> full page height change can leave the old offset.
+  const hasProduct = !!product;
+  useEffect(() => {
+    const top = () => window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    top();
+    // Next's own post-navigation scroll skips pages whose first element (the
+    // fixed navbar) is already in view, and the browser may restore the old
+    // offset a moment later, so re-assert the top briefly.
+    const raf = requestAnimationFrame(top);
+    const t1 = setTimeout(top, 60);
+    const t2 = setTimeout(top, 250);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [slug?.id, hasProduct]);
+
   // States
   const [mainImage, setMainImage] = useState(null);
   const [quantity, setQuantity] = useState(1);
