@@ -12,13 +12,6 @@
   --foreground: #171717;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 html {
   height: 100%;
 }
@@ -53,16 +46,19 @@ a {
   text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
-}
+html { color-scheme: light; background: #ffffff; }
 
 /* Product card: show "Add to Cart" only when the card is wide enough, else "Add" */
 .card-actions { container-type: inline-size; }
 .card-actions .cta-short { display: inline; }
 .card-actions .cta-full { display: none; }
+/* Checkout pill: icon-only circle on narrow cards, with label when there is room */
+.card-actions .co-btn { width: 2rem; padding: 0; justify-content: center; }
+.card-actions .co-label { display: none; }
+@container (min-width: 230px) {
+  .card-actions .co-btn { width: auto; padding: 0 0.75rem; }
+  .card-actions .co-label { display: inline; }
+}
 @container (min-width: 230px) {
   .card-actions .cta-short { display: none; }
   .card-actions .cta-full { display: inline; }
@@ -87,7 +83,6 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
 }
-
 /* Content offset below the fixed navbar. --banner-h is set by FlashSaleBanner
    (0 when the banner is not rendered), so layout stays correct either way. */
 .pt-nav { padding-top: calc(var(--banner-h, 0px) + 4rem); }
@@ -100,6 +95,8 @@ a {
 /* ---- UX polish ---- */
 html { scroll-behavior: smooth; }
 :focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+/* text fields already change their own border/ring on focus: no second outline */
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
 /* keep content clear of the mobile bottom navigation */
 @media (max-width: 767px) {
   body { padding-bottom: calc(4rem + env(safe-area-inset-bottom)); }
@@ -110,7 +107,7 @@ html { scroll-behavior: smooth; }
 
 /* ---- Typography ---- */
 h1, h2, h3, h4 {
-  font-family: var(--font-display), var(--font-inter), system-ui, sans-serif;
+  font-family: inherit;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }

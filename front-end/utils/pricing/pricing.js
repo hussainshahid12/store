@@ -14,7 +14,9 @@ export const lineCents = (price, pct, qty = 1) => {
   return { gross, discount, net: gross - discount };
 };
 
-export const money = (n) => `$${Number(n).toFixed(2)}`;
+// $45,274.91 (fixed "en-US" so server and browser render the same text)
+export const money = (n) =>
+  `$${(Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Unit price + line totals for a product and quantity
 export const getPricing = (product, qty = 1) => {

@@ -1,22 +1,22 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 
 const features = [
   {
     id: 1,
     title: "Free Shipping",
+    href: "/shop",
     description: "On orders over 5000",
-    iconColor: "text-primary",
-    bgColor: "bg-primary-soft",
-    icon: (
+        icon: (
       <svg
         fill="none"
         viewBox="0 0 24 24"
-        strokeWidth={1.2}
+        strokeWidth={1.6}
         stroke="currentColor"
-        className="w-5 h-5"
+        className="w-6 h-6"
       >
         <path
           strokeLinecap="round"
@@ -29,16 +29,15 @@ const features = [
   {
     id: 2,
     title: "Easy Returns",
+    href: "/faq",
     description: "30 days return policy",
-    iconColor: "text-emerald-600",
-    bgColor: "bg-emerald-50",
-    icon: (
+        icon: (
       <svg
         fill="none"
         viewBox="0 0 24 24"
-        strokeWidth={1.2}
+        strokeWidth={1.6}
         stroke="currentColor"
-        className="w-5 h-5"
+        className="w-6 h-6"
       >
         <path
           strokeLinecap="round"
@@ -51,16 +50,15 @@ const features = [
   {
     id: 3,
     title: "Secure Payment",
+    href: "/privacy-policy",
     description: "100% Protected",
-    iconColor: "text-amber-600",
-    bgColor: "bg-amber-50",
-    icon: (
+        icon: (
       <svg
         fill="none"
         viewBox="0 0 24 24"
-        strokeWidth={1.2}
+        strokeWidth={1.6}
         stroke="currentColor"
-        className="w-5 h-5"
+        className="w-6 h-6"
       >
         <path
           strokeLinecap="round"
@@ -73,14 +71,13 @@ const features = [
   {
     id: 4,
     title: "24/7 Support",
+    href: "/contact",
     description: "Always here to help",
-    iconColor: "text-rose-600",
-    bgColor: "bg-rose-50",
-    icon: (
+        icon: (
       <svg
         fill="none"
         viewBox="0 0 24 24"
-        strokeWidth={1.5}
+        strokeWidth={1.6}
         stroke="currentColor"
         className="w-6 h-6"
       >
@@ -94,52 +91,39 @@ const features = [
   },
 ];
 
-const FeaturesBar = () => {
-  const [isClient, setIsClient] = useState(false);
-
-  // Prevents hydration error by ensuring animations only run on client
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
-
-  if (!isClient) return null;
-
-  return (
-    <section className="w-full bg-white border-y border-gray-100 py-10">
-      <div className="max-w-[1400px] mx-auto px-6 sm:px-10 lg:px-16">
-        {/* - justify-center: centers the grid container if columns don't fill width
-          - justify-items-center: centers the content inside each individual grid cell
-        */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-8 gap-y-12 justify-center justify-items-center">
-          {features.map((feature) => (
-            <motion.div
-              key={feature.id}
-              whileHover={{ y: -3 }}
-              // w-fit ensures the div only takes up as much space as the content needs, keeping it centered
-              className="flex flex-col items-center text-center lg:flex-row lg:text-left lg:items-center gap-4 group w-fit"
+const FeaturesBar = () => (
+  <section aria-label="Store benefits" className="w-full bg-white border-y border-gray-100 py-6 sm:py-8">
+    <div className="max-w-[1400px] mx-auto px-4 sm:px-8 lg:px-16">
+      <ul className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        {features.map((feature, i) => (
+          <motion.li
+            key={feature.id}
+            initial={{ opacity: 0, y: 12 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-40px" }}
+            transition={{ duration: 0.4, delay: i * 0.07 }}
+          >
+            <Link
+              href={feature.href}
+              className="group flex h-full items-center gap-3 sm:gap-4 rounded-2xl border border-gray-100 bg-gray-50/60 p-3 sm:p-4 outline-none transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:bg-white hover:shadow-lg hover:shadow-primary/10 focus-visible:ring-2 focus-visible:ring-primary/40"
             >
-              {/* Icon */}
-              <div
-                className={`flex-shrink-0 flex items-center justify-center w-12 h-12 rounded-full transition-all duration-300 group-hover:scale-110 ${feature.bgColor} ${feature.iconColor}`}
-              >
+              <span className="flex h-11 w-11 sm:h-12 sm:w-12 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary transition-all duration-300 group-hover:bg-primary group-hover:text-white">
                 {feature.icon}
-              </div>
-
-              {/* Text */}
-              <div className="flex flex-col space-y-0.5">
-                <span className="text-[12px] font-bold text-gray-900 uppercase tracking-widest leading-tight">
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-[12px] sm:text-[13px] font-bold uppercase tracking-wider leading-tight text-gray-900">
                   {feature.title}
                 </span>
-                <span className="text-[11px] text-gray-500 font-medium leading-tight">
+                <span className="text-xs sm:text-[13px] font-medium leading-snug text-gray-500">
                   {feature.description}
                 </span>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-};
+              </span>
+            </Link>
+          </motion.li>
+        ))}
+      </ul>
+    </div>
+  </section>
+);
 
 export default FeaturesBar;

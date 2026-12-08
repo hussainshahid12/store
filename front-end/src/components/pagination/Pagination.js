@@ -2,7 +2,7 @@
 import React from "react";
 import { FiArrowLeft, FiArrowRight } from "react-icons/fi";
 
-const Pagination = ({ currentPage, totalPages, onPageChange, unitLabel = "Units", endLabel = "End of Collection", variant = "primary" }) => {
+const Pagination = ({ currentPage, totalPages, onPageChange, unitLabel = "Units", endLabel = "End of Collection", variant = "primary", align = "center" }) => {
   if (totalPages <= 1) return null;
 
   const activeClass =
@@ -35,7 +35,7 @@ const Pagination = ({ currentPage, totalPages, onPageChange, unitLabel = "Units"
   return (
     <nav aria-label="Pagination Navigation" className="w-full mt-20">
       {/* --- DESKTOP DESIGN (Hidden on Mobile) --- */}
-      <div className="hidden lg:flex flex-col items-center gap-4">
+      <div className={`hidden lg:flex flex-col gap-4 ${align === "end" ? "items-end" : "items-center"}`}>
         <div className="flex items-center gap-3">
           {/* Previous: round icon button */}
           <button

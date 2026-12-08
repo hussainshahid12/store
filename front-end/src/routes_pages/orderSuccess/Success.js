@@ -142,7 +142,7 @@ const SuccessContent = () => {
             <div className="flex flex-col gap-3">
               <motion.div variants={itemVars} whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.99 }}>
                 <Link
-                  href="/track-order"
+                  href={searchParams.get("order_id") ? `/track-order?id=${encodeURIComponent(orderId.slice(-8).toUpperCase())}` : "/track-order"}
                   className="flex h-14 w-full items-center justify-center rounded-2xl bg-slate-900 font-bold text-white shadow-xl shadow-slate-200 transition-all hover:bg-black"
                 >
                   Track my order

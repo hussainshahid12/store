@@ -36,7 +36,7 @@ const ONE_HOUR = 3600;
 export const apiSlice = createApi({
   reducerPath: "api",
   baseQuery,
-  tagTypes: ["Cart", "Orders", "Address", "Order", "Reviews", "Product"],
+  tagTypes: ["Cart", "Orders", "Address", "Order", "Reviews", "Product", "Wishlist"],
   // Cached data is served instantly. No refetch on tab focus (it re-requested
   // every product list each time the user switched tabs); only after reconnect.
   keepUnusedDataFor: FIVE_MIN,
@@ -240,6 +240,8 @@ export const apiSlice = createApi({
     // ---------------- Auth ----------------
     login: builder.mutation({
       query: (body) => ({ url: "/api/account/login", method: "POST", body }),
+      // the cached cart / wishlist belong to the guest session: reload as the user
+      invalidatesTags: ["Cart", "Orders", "Address", "Wishlist"],
       transformErrorResponse: toMessage,
     }),
     signUp: builder.mutation({
@@ -264,6 +266,66 @@ export const apiSlice = createApi({
         method: "POST",
         body,
       }),
+      transformErrorResponse: toMessage,
+    }),
+    // ---------------- Wishlist (signed-in users, stored in the DB) ----------------
+    getWishlist: builder.query({
+      query: () => "/api/wishlist",
+      providesTags: ["Wishlist"],
+    }),
+    addWishlist: builder.mutation({
+      query: (product) => ({ url: "/api/wishlist/add", method: "POST", body: { productId: product._id } }),
+      async onQueryStarted(product, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          apiSlice.util.updateQueryData("getWishlist", undefined, (d) => {
+            if (!d.items.some((i) => i._id === product._id)) d.items.unshift(product);
+          }),
+        );
+        try { await queryFulfilled; } catch { patch.undo(); }
+      },
+    }),
+    removeWishlist: builder.mutation({
+      query: (id) => ({ url: `/api/wishlist/${id}`, method: "DELETE" }),
+      async onQueryStarted(id, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          apiSlice.util.updateQueryData("getWishlist", undefined, (d) => {
+            d.items = d.items.filter((i) => i._id !== id);
+          }),
+        );
+        try { await queryFulfilled; } catch { patch.undo(); }
+      },
+    }),
+    clearWishlistServer: builder.mutation({
+      query: () => ({ url: "/api/wishlist", method: "DELETE" }),
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        const patch = dispatch(
+          apiSlice.util.updateQueryData("getWishlist", undefined, (d) => { d.items = []; }),
+        );
+        try { await queryFulfilled; } catch { patch.undo(); }
+      },
+    }),
+    syncWishlist: builder.mutation({
+      query: (ids) => ({ url: "/api/wishlist/sync", method: "POST", body: { ids } }),
+      invalidatesTags: ["Wishlist"],
+    }),
+    getDeleteCheck: builder.query({
+      query: () => "/api/account/delete-check",
+      keepUnusedDataFor: 0,
+      transformErrorResponse: toMessage,
+    }),
+    sendDeleteCode: builder.mutation({
+      query: () => ({ url: "/api/account/delete-code", method: "POST" }),
+      transformErrorResponse: toMessage,
+    }),
+    deleteAccount: builder.mutation({
+      query: (body) => ({ url: "/api/account", method: "DELETE", body }),
+      // everything cached belonged to the deleted user
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          await queryFulfilled;
+          dispatch(apiSlice.util.resetApiState());
+        } catch {}
+      },
       transformErrorResponse: toMessage,
     }),
     logout: builder.mutation({
@@ -313,4 +375,12 @@ export const {
   useVerifyOtpMutation,
   useResendOtpMutation,
   useLogoutMutation,
+  useGetDeleteCheckQuery,
+  useDeleteAccountMutation,
+  useSendDeleteCodeMutation,
+  useGetWishlistQuery,
+  useAddWishlistMutation,
+  useRemoveWishlistMutation,
+  useClearWishlistServerMutation,
+  useSyncWishlistMutation,
 } = apiSlice;

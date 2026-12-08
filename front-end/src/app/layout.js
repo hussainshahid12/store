@@ -1,23 +1,17 @@
-import { Inter, Plus_Jakarta_Sans } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import ReduxProvider from "../../lib/ReduxProvider";
 import { AuthProvider } from "@/context/AuthContext";
 import { WishlistProvider } from "@/context/WishlistContext";
+import { QuickViewProvider } from "@/context/QuickViewContext";
 import Notifications from "@/components/notify/Notifications";
 import BackToTop from "@/components/BackToTop";
 import { SITE_NAME, SITE_URL, SITE_DESCRIPTION } from "@/lib/seo";
 
-// Body: Inter (clean, highly legible). Headings and prices: Plus Jakarta Sans.
+// One font family for the whole site: Inter (headings, body, prices, numbers).
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
-  display: "swap",
-});
-
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
   display: "swap",
 });
 
@@ -53,7 +47,7 @@ export const metadata = {
   },
 };
 
-export const viewport = { themeColor: "#ff6b00", width: "device-width", initialScale: 1 };
+export const viewport = { themeColor: "#ffffff", width: "device-width", initialScale: 1, colorScheme: "light" };
 
 // Site-wide structured data: lets Google show the brand + a sitelinks search box.
 const siteJsonLd = {
@@ -72,7 +66,7 @@ const siteJsonLd = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jakarta.variable}`} suppressHydrationWarning>
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
       <body suppressHydrationWarning>
         <script
           type="application/ld+json"
@@ -80,7 +74,9 @@ export default function RootLayout({ children }) {
         />
         <ReduxProvider>
           <AuthProvider>
-            <WishlistProvider>{children}</WishlistProvider>
+            <WishlistProvider>
+              <QuickViewProvider>{children}</QuickViewProvider>
+            </WishlistProvider>
           </AuthProvider>
           <Notifications />
           <BackToTop />

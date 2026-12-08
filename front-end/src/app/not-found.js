@@ -14,11 +14,11 @@ export default function NotFound() {
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-white px-5 py-16">
       {/* soft background accents */}
-      <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-orange-100/70 blur-3xl" />
+      <div className="pointer-events-none absolute -left-32 -top-32 h-96 w-96 rounded-full bg-primary/10 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-rose-100/70 blur-3xl" />
 
       <div className="relative w-full max-w-xl text-center">
-        <p className="bg-gradient-to-r from-orange-500 to-rose-500 bg-clip-text text-[7rem] font-black leading-none tracking-tighter text-transparent sm:text-[10rem]">
+        <p className="bg-gradient-to-r from-primary to-rose-500 bg-clip-text text-[7rem] font-black leading-none tracking-tighter text-transparent sm:text-[10rem]">
           404
         </p>
 
@@ -55,9 +55,9 @@ export default function NotFound() {
               <Link
                 key={name}
                 href={href}
-                className="group flex flex-col items-center gap-2 rounded-2xl border border-slate-100 bg-white p-4 text-xs font-bold text-slate-700 transition hover:-translate-y-0.5 hover:border-orange-200 hover:shadow-lg hover:shadow-orange-100/60"
+                className="group flex flex-col items-center gap-2 rounded-2xl border border-slate-100 bg-white p-4 text-xs font-bold text-slate-700 transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-primary/10"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-50 text-orange-500 transition group-hover:bg-orange-500 group-hover:text-white">
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-soft text-primary transition group-hover:bg-primary-soft0 group-hover:text-white">
                   <Icon size={18} />
                 </span>
                 {name}

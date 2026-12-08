@@ -22,7 +22,7 @@ export default function AuthShell({ title, subtitle, icon: Icon, children, foote
       {/* Brand panel */}
       <aside className="relative hidden overflow-hidden bg-slate-900 lg:flex lg:flex-col lg:justify-between lg:p-14">
         <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-primary/30 blur-[110px]" />
-        <div className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full bg-orange-400/10 blur-[120px]" />
+        <div className="pointer-events-none absolute -bottom-32 -left-24 h-96 w-96 rounded-full bg-primary/10 blur-[120px]" />
 
         <Link href="/" className="relative z-10 flex items-center gap-3">
           <Image src="/my_logo.png" alt="Pak Bazar" width={52} height={52} className="rounded-lg" priority />

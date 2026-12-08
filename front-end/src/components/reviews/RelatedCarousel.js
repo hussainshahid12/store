@@ -53,7 +53,7 @@ export default function RelatedCarousel({ title = "You may also like", products 
         className="no-scrollbar -mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-1 pb-4"
       >
         {products.map((p) => (
-          <div key={p._id} className="w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23.5%]">
+          <div key={p._id} className="flex w-[46%] shrink-0 snap-start sm:w-[31%] lg:w-[23.5%]">
             <ProductCard product={p} />
           </div>
         ))}

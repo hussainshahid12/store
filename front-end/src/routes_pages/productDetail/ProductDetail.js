@@ -36,7 +36,6 @@ import decode from "../../../utils/tokenDecoded/decoded";
 import { motion, AnimatePresence } from "framer-motion";
 import toast, { Toaster } from "@/components/notify/notify";
 import LOGINMODAL from "@/components/login_Modal/LoginModal";
-import Loader from "@/components/loader/Loader";
 import ProductDetailSkeleton from "./ProductDetailSkeleton";
 import ProductReviews, { Stars } from "@/components/reviews/ProductReviews";
 import RelatedCarousel from "@/components/reviews/RelatedCarousel";
@@ -90,11 +89,13 @@ export default function ProductDetail({ slug }) {
   useEffect(() => {
     const id = slug?.id;
     if (!id) return;
-    let viewerId = sessionStorage.getItem("viewerId");
+    // localStorage so the same visitor keeps one id across refreshes, tabs and
+    // revisits (the server counts one lifetime view per visitor per 24h).
+    let viewerId = localStorage.getItem("viewerId") || sessionStorage.getItem("viewerId");
     if (!viewerId) {
       viewerId = (crypto.randomUUID?.() || `${Date.now()}${Math.random().toString(36).slice(2)}`).replace(/[^\w-]/g, "");
-      sessionStorage.setItem("viewerId", viewerId);
     }
+    localStorage.setItem("viewerId", viewerId);
     let first = true;
     let stopped = false;
     const beat = async () => {
@@ -179,9 +180,13 @@ export default function ProductDetail({ slug }) {
     const pad = window.innerWidth >= 1024 ? 64 : 32; // matches p-16 / p-8 on the image
     const availW = r.width - pad * 2;
     const availH = r.height - pad * 2;
-    const scale = Math.min(availW / natural.w, availH / natural.h);
-    const dw = natural.w * scale;
-    const dh = natural.h * scale;
+    // onLoad can fire before hydration (priority image), so read the size from the DOM too
+    const el = box.querySelector("img");
+    const nw = el?.naturalWidth || natural.w;
+    const nh = el?.naturalHeight || natural.h;
+    const scale = Math.min(availW / nw, availH / nh);
+    const dw = nw * scale;
+    const dh = nh * scale;
     const ox = (r.width - dw) / 2;
     const oy = (r.height - dh) / 2;
     // cursor position relative to the visible image, clamped to it
@@ -193,7 +198,7 @@ export default function ProductDetail({ slug }) {
     const pw = hr.width - INSET * 2;
     const ph = r.height;
     const zw = dw * ZOOM; // zoom relative to the displayed image
-    const zh = (zw * natural.h) / natural.w;
+    const zh = (zw * nh) / nw;
     const lensW = Math.min(dw, (pw / zw) * dw);
     const lensH = Math.min(dh, (ph / zh) * dh);
     // keep lens fully inside the image
@@ -204,10 +209,7 @@ export default function ProductDetail({ slug }) {
     setZoom({
       rect: { left: hr.left + INSET, top: r.top, width: pw, height: ph },
       lens: { left: cx - lensW / 2, top: cy - lensH / 2, width: lensW, height: lensH },
-      bg: {
-        size: `${zw}px ${zh}px`,
-        pos: `${pw / 2 - uu * zw}px ${ph / 2 - vv * zh}px`,
-      },
+      img: { w: Math.round(zw), h: Math.round(zh), x: pw / 2 - uu * zw, y: ph / 2 - vv * zh },
     });
     setIsZooming(true);
   };
@@ -333,7 +335,6 @@ export default function ProductDetail({ slug }) {
 
   return (
     <div className="bg-[#f6f6f7] min-h-screen font-sans text-[#1d1d1f] mt-nav pb-28 lg:pb-20">
-      {loading && <Loader />}
       <Toaster position="top-center" />
 
       {showLoginPrompt && <LOGINMODAL setShowLoginPrompt={setShowLoginPrompt} />}
@@ -347,6 +348,10 @@ export default function ProductDetail({ slug }) {
             <div
               ref={containerRef}
               onMouseMove={handleMouseMove}
+              onMouseEnter={() => {
+                // fetch the full image now so the zoom card is not empty on the first hover
+                if (mainImage && typeof window !== "undefined") new window.Image().src = mainImage;
+              }}
               onMouseLeave={() => setIsZooming(false)}
               className="relative aspect-square lg:max-h-[calc(100vh-10rem)] w-full bg-white lg:bg-[#fafafa] lg:rounded-2xl overflow-hidden cursor-crosshair"
             >
@@ -355,7 +360,7 @@ export default function ProductDetail({ slug }) {
                   src={mainImage}
                   alt={product?.title}
                   fill
-                  unoptimized={true} // FIX: Bypasses production optimization issues
+                  sizes="(min-width: 1024px) 58vw, 100vw"
                   className="object-contain p-8 lg:p-16"
                   priority
                   onLoad={(e) => {
@@ -413,7 +418,7 @@ export default function ProductDetail({ slug }) {
                     src={img}
                     alt={`Thumb ${i}`}
                     fill
-                    unoptimized={true} // FIX: Ensure gallery images show in production
+                    sizes="88px"
                     className="object-cover"
                   />
                 </button>
@@ -434,12 +439,23 @@ export default function ProductDetail({ slug }) {
                   top: zoom?.rect.top,
                   width: zoom?.rect.width,
                   height: zoom?.rect.height,
-                  backgroundImage: `url(${mainImage})`,
-                  backgroundPosition: zoom?.bg.pos,
-                  backgroundSize: zoom?.bg.size,
-                  backgroundRepeat: "no-repeat",
                 }}
-              />
+              >
+                {zoom && (
+                  // same optimised source as the main photo (a CSS background stayed blank)
+                  <Image
+                    src={mainImage}
+                    alt=""
+                    width={zoom.img.w}
+                    height={zoom.img.h}
+                    sizes="1200px"
+                    quality={80}
+                    draggable={false}
+                    className="pointer-events-none absolute max-w-none select-none"
+                    style={{ left: zoom.img.x, top: zoom.img.y, width: zoom.img.w, height: zoom.img.h }}
+                  />
+                )}
+              </div>
             )}
 
             <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-zinc-400">
@@ -546,11 +562,11 @@ export default function ProductDetail({ slug }) {
                   </button>
                 </div>
                 <button
-                  disabled={soldOut}
+                  disabled={soldOut || loading}
                   className="flex-1 bg-white border-2 border-zinc-200 text-zinc-900 h-14 rounded-2xl font-bold uppercase tracking-widest text-[11px] lg:text-xs hover:bg-black hover:text-white transition-all flex items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
                   onClick={() => cartHandler(product)}
                 >
-                  <FaShoppingBag /> {soldOut ? "Sold out" : "Add To Bag"}
+                  <FaShoppingBag /> {soldOut ? "Sold out" : loading ? "Adding…" : "Add To Bag"}
                 </button>
               </div>
               <button
@@ -645,17 +661,17 @@ export default function ProductDetail({ slug }) {
       </AnimatePresence>
 
       {/* Mobile sticky buy bar */}
-      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 max-md:bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 border-t border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="min-w-0">
           <p className="font-display text-xl font-bold leading-none text-primary">${totalPrice}</p>
           <p className="mt-1 truncate text-[11px] text-zinc-400">{sizes.length && size ? `Size ${size} · ` : ""}Qty {quantity}</p>
         </div>
         <button
-          disabled={soldOut}
+          disabled={soldOut || loading}
           onClick={() => cartHandler(product)}
           className="ml-auto flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-primary text-[11px] font-bold uppercase tracking-widest text-white shadow-lg shadow-primary/30 transition active:scale-95 disabled:opacity-50"
         >
-          <FaShoppingBag /> {soldOut ? "Sold out" : sizes.length && !size ? "Select size" : "Add to bag"}
+          <FaShoppingBag /> {soldOut ? "Sold out" : loading ? "Adding…" : sizes.length && !size ? "Select size" : "Add to bag"}
         </button>
       </div>
 
@@ -671,7 +687,7 @@ export default function ProductDetail({ slug }) {
               <div className="flex items-center gap-3 rounded-2xl bg-gray-50 p-3 mb-6">
                 {mainImage && (
                   <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-white">
-                    <Image src={mainImage} alt="" fill unoptimized className="object-contain p-1" />
+                    <Image src={mainImage} alt="" fill sizes="1200px" className="object-contain p-1" />
                   </div>
                 )}
                 <p className="line-clamp-2 text-sm font-semibold text-zinc-700">{product?.title}</p>

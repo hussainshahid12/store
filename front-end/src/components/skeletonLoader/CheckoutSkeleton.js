@@ -18,7 +18,7 @@ export default function CheckoutSkeleton() {
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
           <div className="order-first overflow-hidden rounded-3xl bg-white lg:order-last lg:col-span-5">
-            <div className="h-28 bg-orange-200/60" />
+            <div className="h-28 bg-primary/20" />
             <div className="space-y-4 p-6">
               {[0, 1].map((i) => (
                 <div key={i} className="flex items-center gap-4">

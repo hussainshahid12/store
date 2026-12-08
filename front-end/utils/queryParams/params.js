@@ -3,7 +3,7 @@ export const setParams = (id) => {
 
   url.searchParams.set("cancel_order", id);
 
-  window.history.pushState({}, "", url);
+  window.history.replaceState({}, "", url);
 };
 
 export const removeParam = () => {
@@ -11,7 +11,7 @@ export const removeParam = () => {
 
   url.searchParams.delete("cancel_order");
 
-  window.history.pushState({}, "", url);
+  window.history.replaceState({}, "", url);
 };
 
 export const getParam = () => {

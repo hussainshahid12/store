@@ -15,6 +15,7 @@ import order_router from "./routes/order.js";
 import me_router from "./routes/me.js";
 import contact_router from "./routes/contact.js";
 import coupon_router from "./routes/coupon.js";
+import wishlist_router from "./routes/wishlist.js";
 
 const app = express();
 
@@ -68,6 +69,7 @@ app.use("/api/product", product_router);
 app.use("/api/cart", cart_router);
 app.use("/api/order", order_router);
 app.use("/api/coupon", coupon_router);
+app.use("/api/wishlist", wishlist_router);
 app.use("/api", me_router);
 app.use("/api", contact_router);
 

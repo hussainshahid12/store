@@ -22,6 +22,8 @@ import {
   HiOutlineShoppingBag,
   HiArrowRight,
   HiCheck,
+  HiPlus,
+  HiOutlineCash,
 } from "react-icons/hi";
 import { useRouter } from "next/navigation";
 import {
@@ -43,7 +45,7 @@ const PHONE_RE = /^((\+92)|(0092))?3\d{9}$|^03\d{9}$/;
 // Card payments are not wired up yet, so the option is commented out.
 // Re-enable it (and import HiOutlineCreditCard above) once a card gateway exists.
 const paymentMethods = [
-  { id: "pay-cash", value: "Cash", label: "Cash on delivery", hint: "pay the courier when your order arrives" },
+  { id: "pay-cash", value: "Cash", label: "Cash on delivery", hint: "Pay the courier in cash when your order arrives." },
   // { id: "pay-card", value: "Card", label: "Credit / debit card", hint: "secure online payment" },
 ];
 
@@ -121,6 +123,7 @@ export default function Checkout({ buyNowId } = {}) {
   });
 
   const values = watch("address");
+  const paymentMethod = watch("paymentMethod");
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
@@ -165,7 +168,13 @@ export default function Checkout({ buyNowId } = {}) {
 
     const last = uniqueAddresses[0];
     if (last) {
-      fillAddress(last.address || last);
+      const saved = last.address || last;
+      fillAddress(saved);
+      // older saved address without a number -> use the account's number
+      if (!saved.phone) {
+        const acct = decode(localStorage.getItem("isAuth"));
+        if (acct?.mobileNumber) setValue("address.phone", acct.mobileNumber);
+      }
       setSelectedAddressIndex(savedAddresses.indexOf(last));
       trigger(["address"]);
       return;
@@ -176,9 +185,18 @@ export default function Checkout({ buyNowId } = {}) {
       if (first) setValue("address.firstName", first);
       if (rest.length) setValue("address.lastName", rest.join(" "));
       if (me.email) setValue("address.email", me.email);
+      if (me.mobileNumber) setValue("address.phone", me.mobileNumber);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutParams, addressData, uniqueAddresses]);
+
+  // keep who they are (name, email, phone); clear only where it goes
+  const handleNewAddress = () => {
+    setSelectedAddressIndex(null);
+    setValue("address.address", "");
+    setValue("address.city", "");
+    setTimeout(() => document.getElementById("street")?.focus(), 0);
+  };
 
   const handleSelectAddress = (item) => {
     setSelectedAddressIndex(savedAddresses.indexOf(item));
@@ -380,60 +398,87 @@ export default function Checkout({ buyNowId } = {}) {
           >
             {/* Saved addresses */}
             {uniqueAddresses.length > 0 && (
-              <div>
-                <p className="mb-2 text-sm font-semibold text-slate-700">Saved addresses</p>
-                <div className="space-y-2">
+              <section aria-labelledby="saved-addr-title">
+                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3">
+                  <h2 id="saved-addr-title" className="text-sm font-semibold text-slate-800">Deliver to</h2>
+                  <p className="text-xs text-slate-500">Tap an address to fill in your details</p>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
                   {uniqueAddresses.map((item, i) => {
                     const data = item.address || item;
                     const selected = selectedAddressIndex === savedAddresses.indexOf(item);
+                    const fullName = [data.firstName || data.first, data.lastName || data.last].filter(Boolean).join(" ");
                     return (
                       <button
                         key={i}
                         type="button"
                         onClick={() => handleSelectAddress(item)}
                         aria-pressed={selected}
-                        className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition ${
-                          selected ? "border-primary bg-primary-soft" : "border-slate-200 bg-white hover:border-slate-400"
+                        className={`relative flex items-start gap-3 rounded-2xl border p-4 text-left transition focus-visible:outline-primary active:scale-[0.99] ${
+                          selected
+                            ? "border-primary bg-primary-soft ring-1 ring-primary"
+                            : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-sm"
                         }`}
                       >
-                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-primary bg-primary text-white" : "border-slate-300"}`}>
-                          {selected && <HiCheck className="h-2.5 w-2.5" />}
+                        <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${selected ? "bg-primary text-white" : "bg-slate-100 text-slate-500"}`}>
+                          <HiOutlineLocationMarker className="h-5 w-5" />
                         </span>
-                        <span className="min-w-0 truncate">
-                          <span className="font-semibold">{data.address || data.full}</span>
-                          <span className="text-slate-500">, {data.city}</span>
+                        <span className="min-w-0 flex-1 pr-6">
+                          {fullName && <span className="block truncate text-sm font-semibold text-slate-900">{fullName}</span>}
+                          <span className="mt-0.5 line-clamp-2 block text-sm text-slate-600">{data.address || data.full}</span>
+                          <span className="mt-1 block truncate text-xs text-slate-500">
+                            {[data.city, data.phone].filter(Boolean).join(" · ")}
+                          </span>
                         </span>
+                        {selected && (
+                          <span className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white" aria-hidden="true">
+                            <HiCheck className="h-3 w-3" />
+                          </span>
+                        )}
                       </button>
                     );
                   })}
+
+                  <button
+                    type="button"
+                    onClick={handleNewAddress}
+                    aria-pressed={selectedAddressIndex === null}
+                    className={`flex min-h-[5.5rem] items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-4 text-sm font-semibold transition ${
+                      selectedAddressIndex === null
+                        ? "border-primary bg-primary-soft text-primary"
+                        : "border-slate-300 text-slate-500 hover:border-primary hover:text-primary"
+                    }`}
+                  >
+                    <HiPlus className="h-5 w-5" /> Use a new address
+                  </button>
                 </div>
-              </div>
+              </section>
             )}
 
             {/* Contact + delivery */}
             <Card icon={HiOutlineTruck} tint="from-primary to-primary-dark" title="Delivery details" sub="Where should we send your order?">
               <div className="grid grid-cols-2 gap-x-4 gap-y-5">
-                <Field label="First name" icon={HiOutlineUser} error={errors.address?.firstName} half>
+                <Field label="First name" htmlFor="firstName" icon={HiOutlineUser} error={errors.address?.firstName} half>
                   <input id="firstName" autoComplete="given-name" placeholder="John" aria-invalid={!!errors.address?.firstName} className={inputCls(errors.address?.firstName)}
                     {...register("address.firstName", { required: "Enter a first name" })} />
                 </Field>
-                <Field label="Last name" icon={HiOutlineUser} error={errors.address?.lastName} half>
+                <Field label="Last name" htmlFor="lastName" icon={HiOutlineUser} error={errors.address?.lastName} half>
                   <input id="lastName" autoComplete="family-name" placeholder="Doe" aria-invalid={!!errors.address?.lastName} className={inputCls(errors.address?.lastName)}
                     {...register("address.lastName", { required: "Enter a last name" })} />
                 </Field>
-                <Field label="Email" icon={HiOutlineMail} error={errors.address?.email} half>
+                <Field label="Email" htmlFor="email" icon={HiOutlineMail} error={errors.address?.email} half>
                   <input id="email" type="email" inputMode="email" autoComplete="email" placeholder="john@example.com" aria-invalid={!!errors.address?.email} className={inputCls(errors.address?.email)}
                     {...register("address.email", { required: "Enter your email", pattern: { value: EMAIL_RE, message: "That email doesn't look right" } })} />
                 </Field>
-                <Field label="Mobile number" icon={HiOutlinePhone} error={errors.address?.phone} hint="e.g. 03001234567" half>
+                <Field label="Mobile number" htmlFor="phone" icon={HiOutlinePhone} error={errors.address?.phone} hint="e.g. 03001234567" half>
                   <input id="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="03001234567" aria-invalid={!!errors.address?.phone} className={inputCls(errors.address?.phone)}
                     {...register("address.phone", { required: "Enter your mobile number", pattern: { value: PHONE_RE, message: "Use 03xxxxxxxxx or +923xxxxxxxxx" } })} />
                 </Field>
-                <Field label="Address" icon={HiOutlineHome} error={errors.address?.address} hint="House, street, area">
+                <Field label="Address" htmlFor="street" icon={HiOutlineHome} error={errors.address?.address} hint="House, street, area">
                   <input id="street" autoComplete="street-address" placeholder="House 12, Street 4, Gulberg" aria-invalid={!!errors.address?.address} className={inputCls(errors.address?.address)}
                     {...register("address.address", { required: "Enter your delivery address" })} />
                 </Field>
-                <Field label="City" icon={HiOutlineOfficeBuilding} error={errors.address?.city}>
+                <Field label="City" htmlFor="city" icon={HiOutlineOfficeBuilding} error={errors.address?.city}>
                   <input id="city" autoComplete="address-level2" placeholder="Lahore" aria-invalid={!!errors.address?.city} className={inputCls(errors.address?.city)}
                     {...register("address.city", { required: "Enter your city" })} />
                 </Field>
@@ -441,33 +486,53 @@ export default function Checkout({ buyNowId } = {}) {
             </Card>
 
             {/* Payment */}
-            <section className="rounded-3xl bg-white p-5 shadow-[0_8px_30px_rgba(15,23,42,0.05)] sm:p-7">
-              <h2 className="mb-4 text-lg font-bold">Payment</h2>
-              <div role="radiogroup" aria-label="Payment method" className="space-y-2">
-                {paymentMethods.map((m) => (
-                  <label
-                    key={m.id}
-                    htmlFor={m.id}
-                    className="flex cursor-pointer items-center gap-3 rounded-xl border border-primary bg-primary-soft px-4 py-3.5"
-                  >
-                    <input
-                      type="radio"
-                      id={m.id}
-                      value={m.value}
-                      {...register("paymentMethod", { required: true })}
-                      className="h-4 w-4 accent-[rgb(var(--brand))]"
-                    />
-                    <span className="text-sm font-semibold">{m.label}</span>
-                    <span className="text-sm text-slate-500">· {m.hint}</span>
-                  </label>
-                ))}
+            <Card icon={HiOutlineCash} tint="from-primary to-primary-dark" title="Payment" sub="No online payment needed">
+              <div role="radiogroup" aria-label="Payment method" className="space-y-3">
+                {paymentMethods.map((m) => {
+                  const selected = paymentMethod === m.value;
+                  return (
+                    <label
+                      key={m.id}
+                      htmlFor={m.id}
+                      className={`relative flex cursor-pointer items-start gap-4 rounded-2xl border p-4 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary ${
+                        selected ? "border-primary bg-primary-soft ring-1 ring-primary" : "border-slate-200 bg-white hover:border-slate-300"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        id={m.id}
+                        value={m.value}
+                        {...register("paymentMethod", { required: true })}
+                        className="peer sr-only"
+                      />
+                      <span className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${selected ? "bg-primary text-white" : "bg-slate-100 text-slate-500"}`}>
+                        <HiOutlineCash className="h-5 w-5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-slate-900">{m.label}</span>
+                        <span className="mt-0.5 block text-sm text-slate-500">{m.hint}</span>
+                        <span className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-white/70 px-3 py-2 text-xs text-slate-600 ring-1 ring-slate-200/70">
+                          Amount to pay on delivery
+                          <b className="ml-auto text-sm font-bold tabular-nums text-slate-900">{money(payable)}</b>
+                        </span>
+                      </span>
+                      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${selected ? "bg-primary text-white" : "border border-slate-300"}`} aria-hidden="true">
+                        {selected && <HiCheck className="h-3 w-3" />}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
               {errors.paymentMethod && (
                 <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-red-500">
                   <HiExclamationCircle className="h-4 w-4" /> Please choose a payment method
                 </p>
               )}
-            </section>
+              <ul className="mt-4 grid gap-2 text-xs text-slate-500 sm:grid-cols-2">
+                <li className="flex items-center gap-2"><HiOutlineShieldCheck className="h-4 w-4 shrink-0 text-emerald-500" /> Check your parcel before you pay</li>
+                <li className="flex items-center gap-2"><HiOutlineTruck className="h-4 w-4 shrink-0 text-emerald-500" /> Free delivery on this order</li>
+              </ul>
+            </Card>
 
             <p className="px-2 text-center text-xs text-slate-400">
               By placing your order you agree to our{" "}
@@ -478,7 +543,7 @@ export default function Checkout({ buyNowId } = {}) {
       </div>
 
       {/* Mobile: keep the action in thumb reach */}
-      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 max-md:bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-4 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
         <div>
           <p className="text-[11px] font-semibold text-slate-400">Total</p>
           <p className="font-display text-xl font-extrabold leading-none tabular-nums">{money(payable)}</p>
@@ -524,10 +589,13 @@ function Card({ icon: Icon, tint, title, sub, children }) {
   );
 }
 
-function Field({ label, icon: Icon, error, hint, half, children }) {
+function Field({ label, htmlFor, icon: Icon, error, hint, half, required = true, children }) {
   return (
     <div className={half ? "col-span-2 sm:col-span-1" : "col-span-2"}>
-      <label className="mb-1.5 block text-xs font-bold text-slate-600">{label}</label>
+      <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-bold text-slate-600">
+        {label}
+        {required && <span className="ml-0.5 text-red-500" aria-hidden="true">*</span>}
+      </label>
       <div className="relative">
         <Icon className={`pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 ${error ? "text-red-400" : "text-slate-400"}`} />
         {children}

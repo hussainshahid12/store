@@ -5,6 +5,7 @@ export const JWTTokenSign = (existUser) =>
     {
       email: existUser.email,
       fullName: existUser.fullName,
+      mobileNumber: existUser.mobileNumber,
       id: existUser._id,
       status: existUser.isVerified,
     },

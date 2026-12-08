@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { FiTrash2, FiMinus, FiPlus, FiLoader } from "react-icons/fi";
 import { Toaster, toast } from "@/components/notify/notify";
 import Image from "next/image";
-import { lineCents } from "../../../utils/pricing/pricing";
+import { lineCents, money } from "../../../utils/pricing/pricing";
 import {
   useUpdateCartItemMutation,
   useRemoveCartItemMutation,
@@ -78,17 +78,17 @@ const CartItem = ({
         return (
           <div
             key={k}
-            className={`relative flex gap-4 rounded-2xl bg-white p-3.5 ring-1 ring-slate-200/70 transition-all duration-300 ${
+            className={`relative flex gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200/70 transition-all duration-300 hover:shadow-md sm:gap-5 sm:p-4 ${
               isRemoving ? "pointer-events-none opacity-40 grayscale" : "opacity-100"
             }`}
           >
             {/* Image */}
-            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
+            <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-slate-100 bg-slate-50 sm:h-32 sm:w-32">
               <Image
                 src={item.image}
                 alt={item.title}
                 fill
-                sizes="80px"
+                sizes="(min-width: 640px) 128px, 96px"
                 className="object-contain p-2"
                 priority
               />
@@ -103,7 +103,7 @@ const CartItem = ({
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900">
+                  <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-slate-900 sm:text-base">
                     {item.title}
                   </h3>
                   {item.size && (
@@ -111,9 +111,9 @@ const CartItem = ({
                       Size {item.size}
                     </span>
                   )}
-                  {currentItemQty > 1 && !isUpdating && (
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      ${(lineTotal / currentItemQty).toFixed(2)} each
+                  {!isUpdating && (
+                    <p className="mt-1 text-xs text-slate-500">
+                      {money(lineTotal / currentItemQty)} each
                     </p>
                   )}
                 </div>
@@ -122,7 +122,7 @@ const CartItem = ({
                   onClick={() => removeItem(item)}
                   disabled={isRemoving}
                   aria-label={`Remove ${item.title}`}
-                  className="-mr-1 -mt-1 rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-rose-50 hover:text-rose-500"
+                  className="-mr-1 -mt-1 rounded-lg p-2 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-500"
                 >
                   {isRemoving ? <FiLoader className="animate-spin" size={17} /> : <FiTrash2 size={17} />}
                 </button>
@@ -161,10 +161,10 @@ const CartItem = ({
                   ) : (
                     <>
                       {hasDiscount && (
-                        <p className="text-[11px] text-slate-400 line-through">${lineGross.toFixed(2)}</p>
+                        <p className="text-xs text-slate-400 line-through">{money(lineGross)}</p>
                       )}
-                      <p className="text-lg font-extrabold leading-tight tabular-nums text-slate-900">
-                        ${lineTotal.toFixed(2)}
+                      <p className="whitespace-nowrap text-lg font-extrabold leading-tight tabular-nums text-slate-900 sm:text-xl">
+                        {money(lineTotal)}
                       </p>
                     </>
                   )}
