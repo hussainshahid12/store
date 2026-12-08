@@ -58,29 +58,32 @@ export default function SignupPage() {
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <Field
           label="Full name"
+          required
           icon={FiUser}
           autoComplete="name"
-          placeholder="Your full name"
+          placeholder="Enter your full name"
           error={errors.fullName?.message}
           {...register("fullName", { required: "Name is required" })}
         />
 
         <Field
           label="Email address"
+          required
           icon={FiMail}
           type="email"
           autoComplete="email"
-          placeholder="you@example.com"
+          placeholder="Enter your email"
           error={errors.email?.message}
           {...register("email", { required: "Email is required" })}
         />
 
         <Field
           label="Mobile number"
+          required
           icon={FiPhone}
           type="tel"
           autoComplete="tel"
-          placeholder="03XX XXXXXXX"
+          placeholder="Enter your mobile number"
           error={errors.mobileNumber?.message}
           {...register("mobileNumber", {
             required: "Number is Required",
@@ -90,10 +93,11 @@ export default function SignupPage() {
 
         <Field
           label="Password"
+          required
           icon={FiLock}
           type="password"
           autoComplete="new-password"
-          placeholder="At least 8 characters"
+          placeholder="Enter your password (min 8 characters)"
           error={errors.password && (errors.password.message || "Password must be at least 8 characters")}
           {...register("password", {
             required: "Password is Required",

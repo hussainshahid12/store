@@ -1,7 +1,15 @@
 import { cache } from "react";
 
 export const SITE_NAME = "Pak Bazar";
-export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+// Live URL used in sitemap / robots / canonical links. Order: explicit env var,
+// then the production domain Vercel injects, then the live site. localhost is
+// only for local development, never in production.
+const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+export const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (vercelHost ? `https://${vercelHost}` : "") ||
+  (process.env.NODE_ENV === "production" ? "https://pakbazar.vercel.app" : "http://localhost:3000")
+).replace(/\/$/, "");
 export const SITE_DESCRIPTION =
   "Shop quality electronics, fashion, home and more at Pak Bazar. Great prices, fast delivery and easy returns.";
 export const API_URL =

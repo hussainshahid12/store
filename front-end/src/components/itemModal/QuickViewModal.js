@@ -137,7 +137,7 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
             </div>
           ) : (
             <div
-              className={`grid min-h-0 flex-1 gap-6 overflow-y-auto p-5 md:gap-8 md:overflow-visible md:p-10 ${
+              className={`flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain p-4 pt-16 sm:p-6 sm:pt-16 md:grid md:items-center md:gap-8 md:overflow-visible md:p-10 ${
                 images.length > 1
                   ? "md:grid-cols-[100px_minmax(0,1fr)_minmax(0,1fr)]"
                   : "md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
@@ -145,7 +145,7 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
             >
               {/* THUMBNAILS: left column on desktop, row under the image on mobile */}
               {images.length > 1 && (
-                <div className="no-scrollbar-y order-2 flex gap-3 overflow-x-auto p-1 md:order-1 md:max-h-[520px] md:flex-col md:overflow-x-hidden md:overflow-y-auto">
+                <div className="no-scrollbar-y order-2 flex shrink-0 gap-3 overflow-x-auto p-1 md:order-none md:col-start-1 md:row-start-1 md:max-h-[520px] md:flex-col md:overflow-x-hidden md:overflow-y-auto">
                   {images.map((src, i) => (
                     <button
                       key={src}
@@ -156,14 +156,14 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
                         i === active ? "ring-2 ring-primary" : "ring-1 ring-slate-200 hover:ring-slate-300"
                       }`}
                     >
-                      <Image src={src} alt="" fill sizes="100px" unoptimized className="object-contain p-2" />
+                      <Image src={src} alt="" fill sizes="100px" className="object-contain p-2" />
                     </button>
                   ))}
                 </div>
               )}
 
               {/* MAIN IMAGE */}
-              <div className="relative order-1 aspect-square w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 md:order-2 md:aspect-auto md:min-h-[480px]">
+              <div className={`relative order-1 aspect-square w-full shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 md:order-none md:row-start-1 md:aspect-auto md:min-h-[480px] ${images.length > 1 ? "md:col-start-2" : "md:col-start-1"}`}>
                 <button
                   onClick={() => setZoomed(true)}
                   aria-label="View full size"
@@ -185,14 +185,14 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
                   alt={product.title}
                   fill
                   priority
-                  unoptimized
+                  
                   sizes="(max-width: 768px) 90vw, 400px"
                   className="object-contain p-8"
                 />
               </div>
 
               {/* DETAILS */}
-              <div className="order-3 flex min-w-0 flex-col justify-center md:pr-8">
+              <div className={`order-3 flex min-w-0 shrink-0 flex-col justify-center md:order-none md:row-start-1 md:pr-8 ${images.length > 1 ? "md:col-start-3" : "md:col-start-2"}`}>
                 {hasDiscount && (
                   <span className="mb-4 w-fit rounded-full bg-emerald-500 px-3 py-1 text-xs font-bold uppercase tracking-wide text-white">
                     Sale {pct}% off
@@ -226,12 +226,12 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
                   <p className="mt-5 line-clamp-4 text-[15px] leading-relaxed text-slate-500">{product.description}</p>
                 )}
 
-                <div className="mt-6 grid grid-cols-2 gap-4">
+                <div className="mt-5 flex flex-col gap-5 md:mt-6">
                   <div>
-                    <p className="mb-2 text-sm text-slate-500">Price</p>
-                    <div className="flex items-baseline gap-2.5">
-                      {hasDiscount && <span className="text-lg text-slate-400 line-through">{fmt(list)}</span>}
-                      <span className="text-3xl font-bold tracking-tight text-slate-900">{fmt(sale)}</span>
+                    <p className="mb-1.5 text-sm text-slate-500">Price</p>
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="whitespace-nowrap text-3xl font-bold tracking-tight text-slate-900 md:text-4xl">{fmt(sale)}</span>
+                      {hasDiscount && <span className="whitespace-nowrap text-lg text-slate-400 line-through">{fmt(list)}</span>}
                     </div>
                   </div>
 
@@ -265,19 +265,19 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
                   </div>
                 </div>
 
-                <div className="mt-7 flex flex-wrap gap-3">
+                <div className="mt-6 grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:mt-7 md:flex md:flex-wrap">
                   {needsSize && !outOfStock ? (
                     <Link
                       href={productPath(product)}
                       onClick={onClose}
-                      className="flex h-12 items-center gap-2 rounded-xl bg-primary px-7 text-[15px] font-semibold text-white transition hover:bg-primary-dark active:scale-95"
+                      className="flex h-12 items-center gap-2 rounded-xl bg-primary justify-center px-5 text-[15px] font-semibold text-white transition hover:bg-primary-dark active:scale-95 md:px-7"
                     >
                       Select size <FiArrowRight />
                     </Link>
                   ) : inCart ? (
                     <button
                       onClick={goCheckout}
-                      className="flex h-12 items-center gap-2 rounded-xl bg-primary px-7 text-[15px] font-semibold text-white transition hover:bg-primary-dark active:scale-95"
+                      className="flex h-12 items-center gap-2 rounded-xl bg-primary justify-center px-5 text-[15px] font-semibold text-white transition hover:bg-primary-dark active:scale-95 md:px-7"
                     >
                       Checkout <FiArrowRight />
                     </button>
@@ -285,7 +285,7 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
                     <button
                       onClick={addToCart}
                       disabled={adding || outOfStock}
-                      className="flex h-12 items-center gap-2 rounded-xl bg-primary px-7 text-[15px] font-semibold text-white transition hover:bg-primary-dark active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="flex h-12 items-center gap-2 rounded-xl bg-primary justify-center px-5 text-[15px] font-semibold text-white transition hover:bg-primary-dark active:scale-95 md:px-7 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {adding && <FiLoader className="animate-spin" />}
                       {outOfStock ? "Out of stock" : adding ? "Adding…" : "Add to Cart"}
@@ -295,7 +295,7 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
                   <button
                     onClick={() => toggle(product)}
                     aria-pressed={saved}
-                    className="flex h-12 items-center gap-2 rounded-xl bg-slate-900 px-6 text-[15px] font-semibold text-white transition hover:bg-black active:scale-95"
+                    className="flex h-12 items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 md:px-6 text-[15px] font-semibold text-white transition hover:bg-black active:scale-95"
                   >
                     <FiHeart className={saved ? "fill-rose-400 text-rose-400" : ""} />
                     {saved ? "In Wishlist" : "Add to Wishlist"}
@@ -331,7 +331,7 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
           </div>
 
           <div className="relative min-h-0 flex-1" onClick={() => setZoomed(false)}>
-            <Image key={mainImage} src={mainImage} alt={product.title} fill unoptimized className="object-contain p-2 sm:p-6" />
+            <Image key={mainImage} src={mainImage} alt={product.title} fill className="object-contain p-2 sm:p-6" />
             {images.length > 1 && (
               <>
                 <button
@@ -363,7 +363,7 @@ const QuickViewModal = ({ product, onClose, initialQuantity = 1 }) => {
                   i === active ? "ring-2 ring-primary" : "opacity-60 ring-1 ring-white/30 hover:opacity-100"
                 }`}
               >
-                <Image src={src} alt="" fill sizes="80px" unoptimized className="object-contain p-1.5" />
+                <Image src={src} alt="" fill sizes="80px" className="object-contain p-1.5" />
               </button>
             ))}
           </div>

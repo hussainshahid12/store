@@ -8,6 +8,7 @@ import { productPath } from "@/lib/seo";
 import { FaStar } from "react-icons/fa";
 import { FiEye, FiHeart, FiShoppingCart, FiLoader, FiArrowRight } from "react-icons/fi";
 import { useWishlist } from "@/context/WishlistContext";
+import { useQuickView } from "@/context/QuickViewContext";
 import toast from "@/components/notify/notify";
 import { getPricing } from "../../../utils/pricing/pricing";
 import { useAddCartItemMutation, useGetCartQuery } from "../../../lib/api/apiSlice";
@@ -20,6 +21,9 @@ const iconBtn =
 const ProductCard = memo(({ product, onOpenPopup }) => {
   const router = useRouter();
   const { has, toggle } = useWishlist();
+  // quick view: the parent can pass its own handler, otherwise use the shared site-wide modal
+  const { openQuickView } = useQuickView();
+  const openQuick = onOpenPopup || openQuickView;
   const saved = has(product._id);
   const { data: cartResp } = useGetCartQuery();
   const [addCartItem, { isLoading: adding }] = useAddCartItemMutation();
@@ -52,7 +56,7 @@ const ProductCard = memo(({ product, onOpenPopup }) => {
   const brand = product.brand || "";
 
   return (
-    <div className="group relative flex h-full flex-col overflow-hidden rounded-lg bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08)] transition-shadow duration-300 hover:shadow-[0_8px_24px_rgba(15,23,42,0.14)]">
+    <div className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg bg-white shadow-[0_1px_3px_rgba(15,23,42,0.08)] transition-shadow duration-300 hover:shadow-[0_8px_24px_rgba(15,23,42,0.14)]">
       {/* IMAGE: full-bleed, edge to edge */}
       <div className="relative aspect-square overflow-hidden bg-slate-100">
         {!loaded && <div className="skeleton absolute inset-0" aria-hidden="true" />}
@@ -77,7 +81,7 @@ const ProductCard = memo(({ product, onOpenPopup }) => {
           </button>
           <button
             type="button"
-            onClick={() => onOpenPopup?.(product)}
+            onClick={() => openQuick?.(product)}
             aria-label="Quick view"
             className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-slate-700 shadow-sm backdrop-blur transition hover:bg-white hover:scale-110 active:scale-95 lg:translate-x-2 lg:opacity-0 lg:group-hover:translate-x-0 lg:group-hover:opacity-100"
           >
@@ -120,7 +124,7 @@ const ProductCard = memo(({ product, onOpenPopup }) => {
           <Link href={productUrl} className="hover:text-primary">{product.title}</Link>
         </h3>
 
-        <div className="mt-1 flex items-baseline gap-2">
+        <div className="mt-1 flex items-baseline gap-1.5 overflow-hidden whitespace-nowrap sm:gap-2">
           <span className="font-display text-base font-bold leading-tight text-primary sm:text-lg">{fmt(sale)}</span>
           {hasDiscount && (
             <>
@@ -130,7 +134,7 @@ const ProductCard = memo(({ product, onOpenPopup }) => {
           )}
         </div>
 
-        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+        <div className="card-actions mt-auto flex items-center justify-between gap-2 pt-2">
           <div className="flex items-center gap-1" aria-label={`Rated ${rating.toFixed(1)} out of 5`}>
             <div className="flex">
               {[...Array(5)].map((_, i) => (
@@ -143,7 +147,7 @@ const ProductCard = memo(({ product, onOpenPopup }) => {
           {needsSize && !soldOut ? (
             <button
               type="button"
-              onClick={() => (onOpenPopup ? onOpenPopup(product) : router.push(productUrl))}
+              onClick={() => (openQuick ? openQuick(product) : router.push(productUrl))}
               aria-label="Choose size and add to cart"
               title="Choose size"
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-white shadow transition hover:bg-primary-dark hover:scale-105 active:scale-95"
@@ -154,9 +158,10 @@ const ProductCard = memo(({ product, onOpenPopup }) => {
             <Link
               href="/checkout"
               aria-label="Go to checkout"
-              className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-slate-900 px-3 text-[11px] font-bold text-white transition hover:bg-black active:scale-95"
+              title="Checkout"
+              className="co-btn flex h-8 shrink-0 items-center gap-1 rounded-full bg-slate-900 text-[11px] font-bold text-white transition hover:bg-black active:scale-95"
             >
-              Checkout <FiArrowRight size={12} />
+              <span className="co-label">Checkout</span> <FiArrowRight size={13} />
             </Link>
           ) : (
             <button

@@ -12,6 +12,7 @@ import {
   FiChevronRight,
   FiShield,
   FiFileText,
+  FiTrash2,
 } from "react-icons/fi";
 import { useAuth } from "@/context/AuthContext";
 import { useGetOrderAddressesQuery, useLogoutMutation } from "../../../lib/api/apiSlice";
@@ -183,10 +184,33 @@ export default function SettingsView() {
       <button
         onClick={handleSignOut}
         disabled={signingOut}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-white py-4 text-sm font-bold text-rose-600 transition-colors hover:bg-rose-50 disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-4 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
       >
         <FiLogOut /> {signingOut ? "Signing out…" : "Sign out"}
       </button>
+
+      {/* Danger zone */}
+      <section className="rounded-3xl border border-rose-200 bg-rose-50/50 p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+              <FiTrash2 size={20} />
+            </span>
+            <div>
+              <h2 className="text-sm font-bold text-rose-900">Delete account</h2>
+              <p className="mt-0.5 text-xs leading-relaxed text-rose-800/70">
+                Permanently remove your profile, cart, wishlist and reviews. This can&apos;t be undone.
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/delete-account"
+            className="shrink-0 rounded-xl border border-rose-300 bg-white px-5 py-2.5 text-center text-sm font-bold text-rose-600 transition-colors hover:bg-rose-600 hover:text-white focus-visible:ring-4 focus-visible:ring-rose-200 outline-none"
+          >
+            Delete account
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

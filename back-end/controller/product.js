@@ -6,6 +6,24 @@ import { parsePage, parseSortOrder, parseList, requireObjectId } from "../utils/
 const PAGE_SIZE = 30;
 const escapeRegex = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// every word must match the title, brand or category (singular/plural tolerant)
+const searchConditions = (q) => {
+  const variations = (word) =>
+    word.endsWith("s") ? [word, word.slice(0, -1)] : [word, word + "s"];
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 6)
+    .map((word) => ({
+      $or: variations(escapeRegex(word)).flatMap((v) => [
+        { title: { $regex: v, $options: "i" } },
+        { brand: { $regex: v, $options: "i" } },
+        { category: { $regex: v, $options: "i" } },
+      ]),
+    }));
+};
+
 // Shared pagination + optional price sort
 const paginated = (filter, req) => {
   const page = parsePage(req.query.page);
@@ -37,6 +55,9 @@ class ProductController {
     // curated collections: Best Seller, Today's Deals, New Arrivals, Gift Ideas
     const tags = parseList(req.query.tag);
     if (tags.length) filter.tags = { $in: tags };
+    // text search from the /search page
+    const q = String(req.query.q ?? "").trim().slice(0, 60);
+    if (q) filter.$and = searchConditions(q);
 
     const sorts = {
       latest: { createdAt: -1 },
@@ -121,20 +142,7 @@ class ProductController {
     const q = String(req.query.q ?? "").trim().slice(0, 60);
     if (!q) return res.json([]);
 
-    const variations = (word) =>
-      word.endsWith("s") ? [word, word.slice(0, -1)] : [word, word + "s"];
-
-    const conditions = q
-      .toLowerCase()
-      .split(/\s+/)
-      .slice(0, 6)
-      .map((word) => ({
-        $or: variations(escapeRegex(word)).flatMap((v) => [
-          { title: { $regex: v, $options: "i" } },
-          { brand: { $regex: v, $options: "i" } },
-          { category: { $regex: v, $options: "i" } },
-        ]),
-      }));
+    const conditions = searchConditions(q);
 
     const products = await Product.find({ $and: conditions })
       .select("title thumbnail brand category price discountPercentage")

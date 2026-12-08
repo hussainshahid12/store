@@ -21,7 +21,7 @@ const CategorySkeleton = () => (
 const CategoryCard = ({ category }) => (
   <Link
     href={`/shop?category=${encodeURIComponent(category._id)}`}
-    className={`${cellClass} group flex flex-col items-center p-4 transition-colors hover:bg-orange-50/60`}
+    className={`${cellClass} group flex flex-col items-center p-4 transition-colors hover:bg-primary/5`}
   >
     <div className="relative mb-3 aspect-square w-full max-w-[100px] overflow-hidden rounded bg-slate-50">
       {category.images && (
@@ -46,7 +46,7 @@ const MobileChip = ({ category }) => (
     href={`/shop?category=${encodeURIComponent(category._id)}`}
     className="flex w-[76px] flex-col items-center gap-1.5 active:scale-95"
   >
-    <div className="relative h-[64px] w-[64px] overflow-hidden rounded-full border border-orange-100 bg-slate-50 shadow-sm">
+    <div className="relative h-[64px] w-[64px] overflow-hidden rounded-full border border-primary/10 bg-slate-50 shadow-sm">
       {category.images && (
         <Image src={category.images} alt={category._id} fill sizes="64px" className="object-contain p-1.5" />
       )}
@@ -91,7 +91,7 @@ const ProductCategories = () => {
       <div className="mx-auto max-w-[1550px] px-4 md:px-6">
         <SectionHeader
           title="Shop by category"
-          description={total ? `Browse ${total} categories` : "Pick a category to see all its products"}
+          description={total ? `Explore ${total} categories and find exactly what you're looking for` : "Pick a category to discover everything in it"}
           href="/shop"
           linkLabel="All products"
         />

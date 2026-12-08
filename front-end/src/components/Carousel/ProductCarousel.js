@@ -20,7 +20,7 @@ const SkeletonCard = () => (
 
 // --- INDIVIDUAL ITEM: shared ProductCard keeps cards identical site-wide ---
 const CarouselItem = ({ product, setSelectedProduct }) => (
-  <div className="flex-shrink-0 basis-[calc(50%-8px)] sm:basis-[33%] lg:basis-[calc(100%/6-14px)] snap-start">
+  <div className="flex flex-shrink-0 basis-[calc(50%-8px)] sm:basis-[33%] lg:basis-[calc(100%/6-14px)] snap-start">
     <ProductCard product={product} onOpenPopup={setSelectedProduct} />
   </div>
 );
@@ -53,7 +53,7 @@ const ProductCarousel = ({ title, subtitle, href, products = [], isLoading = fal
           )}
         </SectionHeader>
 
-        <div ref={scrollRef} className="flex items-start gap-3 md:gap-4 overflow-x-auto scrollbar-hide snap-x snap-mandatory pb-6" style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}>
+        <div ref={scrollRef} className="flex items-stretch gap-3 md:gap-4 overflow-x-auto scrollbar-hide snap-x snap-mandatory pb-6" style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}>
           {isLoading ? (
             Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)
           ) : (

@@ -117,8 +117,11 @@ class UserAccount {
   });
 
   static logout = asyncHandler(async (req, res) => {
-    // sessionId / lastUserId are kept on purpose so the cart survives logout
+    // Clear the session too: otherwise the guest lookup (sessionId / lastUserId)
+    // hands the signed-out visitor the same cart, so the badge never resets.
     res.clearCookie("JWT_Token", cookieOptions());
+    res.clearCookie("sessionId", cookieOptions());
+    res.clearCookie("lastUserId", cookieOptions());
     res.status(200).json({ success: true, message: "Account Logout Successfully" });
   });
 }

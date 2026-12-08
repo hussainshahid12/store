@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   HiOutlineMagnifyingGlass,
@@ -352,7 +353,7 @@ const TrackOrder = () => {
                   <ul className="divide-y divide-slate-100">
                     {myOrder.items.map((item, i) => (
                       <li key={i} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
-                        <img src={item.image} alt="" className="h-16 w-16 rounded-xl bg-slate-50 object-cover" />
+                        <span className="relative block h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-slate-50"><Image src={item.image} alt="" fill sizes="64px" className="object-cover" /></span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-bold text-slate-900">{item.title}</p>
                           <p className="text-xs text-slate-500">

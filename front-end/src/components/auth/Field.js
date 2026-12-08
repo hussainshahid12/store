@@ -7,7 +7,7 @@ import { FiEye, FiEyeOff } from "react-icons/fi";
 // react-hook-form's `register()` (forwards the ref). `type="password"`
 // gets a show/hide toggle automatically.
 const Field = forwardRef(function Field(
-  { label, icon: Icon, error, type = "text", hint, className = "", ...rest },
+  { label, icon: Icon, error, type = "text", hint, required = false, className = "", ...rest },
   ref,
 ) {
   const id = useId();
@@ -19,6 +19,7 @@ const Field = forwardRef(function Field(
       <div className="mb-1.5 flex items-center justify-between">
         <label htmlFor={id} className="text-sm font-semibold text-slate-700">
           {label}
+          {required && <span className="ml-0.5 text-rose-500" aria-hidden="true">*</span>}
         </label>
         {hint}
       </div>
@@ -32,12 +33,13 @@ const Field = forwardRef(function Field(
           ref={ref}
           type={isPassword && show ? "text" : type}
           aria-invalid={!!error}
-          className={`w-full rounded-xl border bg-white py-3.5 text-[15px] text-slate-900 outline-none focus-visible:outline-none transition placeholder:text-slate-400 focus:ring-4 ${
+          aria-required={required || undefined}
+          className={`w-full rounded-xl border bg-white py-3.5 text-[15px] text-slate-900 outline-none focus-visible:outline-none transition placeholder:text-slate-400 ${
             Icon ? "pl-12" : "pl-4"
           } ${isPassword ? "pr-12" : "pr-4"} ${
             error
-              ? "border-rose-400 focus:border-rose-500 focus:ring-rose-100"
-              : "border-slate-200 focus:border-primary focus:ring-primary/15"
+              ? "border-rose-400 focus:border-rose-500"
+              : "border-slate-200 focus:border-slate-400"
           }`}
           {...rest}
         />

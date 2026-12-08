@@ -18,5 +18,6 @@ export const config = {
     "/checkout/:path*",
     "/my-orders/:path*",
     "/track-order/:path*",
+    "/delete-account/:path*",
   ],
 };

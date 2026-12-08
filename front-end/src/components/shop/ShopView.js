@@ -143,6 +143,7 @@ export default function ShopView({ defaultSort = "latest", tag = "" }) {
       page: Number(sp.get("page")) || 1,
       sort: sp.get("sort") || defaultSort,
       ...(tag ? { tag } : {}),
+      q: sp.get("q") || "",
       category: sp.get("category") || "",
       minPrice: sp.get("minPrice") || "",
       maxPrice: sp.get("maxPrice") || "",
@@ -168,6 +169,19 @@ export default function ShopView({ defaultSort = "latest", tag = "" }) {
   // Keep the previous page visible (dimmed) while a new filter loads, but never
   // let it linger once the current request has settled.
   const data = isFetching ? latest : currentData;
+
+  // Pagination: stay put while the next page loads, then jump to the first
+  // product once it has actually arrived (Daraz-style).
+  const scrollAfterLoad = useRef(false);
+  useEffect(() => {
+    if (isFetching || !scrollAfterLoad.current || !currentData) return;
+    scrollAfterLoad.current = false;
+    const el = gridRef.current;
+    if (el) {
+      const top = el.getBoundingClientRect().top + window.scrollY - 140;
+      window.scrollTo({ top: Math.max(top, 0), behavior: "instant" });
+    }
+  }, [isFetching, currentData]);
   const { data: catData } = useGetCategoriesQuery();
   const categories = (catData?.response || []).map((c) => c._id).filter(Boolean).sort();
 
@@ -330,7 +344,9 @@ export default function ShopView({ defaultSort = "latest", tag = "" }) {
           <p className="text-sm text-slate-500" aria-live="polite">
             {isFetching && !data
               ? "Loading products…"
-              : `Showing ${products.length} of ${data?.total ?? 0} products`}
+              : args.q
+                ? `${data?.total ?? 0} items found for "${args.q}"`
+                : `Showing ${products.length} of ${data?.total ?? 0} products`}
           </p>
           <div className="flex items-center gap-3">
             <button
@@ -360,7 +376,7 @@ export default function ShopView({ defaultSort = "latest", tag = "" }) {
           </div>
         ) : products.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-16 text-center">
-            <p className="font-semibold text-slate-800">{tag && !hasFilters ? "No products in this collection yet" : "No products match your filters"}</p>
+            <p className="font-semibold text-slate-800">{args.q && !hasFilters ? `No results for "${args.q}"` : tag && !hasFilters ? "No products in this collection yet" : "No products match your filters"}</p>
             {tag && !hasFilters ? (
               <Link href="/shop" className="mt-3 inline-block text-sm font-semibold text-primary hover:underline">
                 Browse all products
@@ -373,24 +389,27 @@ export default function ShopView({ defaultSort = "latest", tag = "" }) {
             )}
           </div>
         ) : (
+          <div className="relative">
+          {isFetching && (
+            <div className="pointer-events-none absolute inset-x-0 top-24 z-10 flex justify-center">
+              <span className="h-10 w-10 animate-spin rounded-full border-4 border-slate-200 border-t-primary" />
+            </div>
+          )}
           <div aria-busy={isFetching} className={`grid grid-cols-2 gap-x-4 gap-y-8 transition-opacity duration-300 md:grid-cols-3 xl:grid-cols-4 ${isFetching ? "pointer-events-none opacity-40" : "opacity-100"}`}>
             {products.map((p) => <ProductCard key={p._id} product={p} onOpenPopup={setQuick} />)}
+          </div>
           </div>
         )}
 
         {data?.pages > 1 && (
           <div className="mt-12">
             <Pagination
+              align="end"
               currentPage={args.page}
               totalPages={data.pages}
               onPageChange={(p) => {
+                scrollAfterLoad.current = true;
                 update({ page: p });
-                // Instant jump (no animated scroll) so the new page starts at its first product.
-                const el = gridRef.current;
-                if (el) {
-                  const top = el.getBoundingClientRect().top + window.scrollY - 140;
-                  window.scrollTo({ top: Math.max(top, 0), behavior: "instant" });
-                }
               }}
             />
           </div>

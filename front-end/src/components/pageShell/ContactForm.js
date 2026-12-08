@@ -29,17 +29,17 @@ export default function ContactForm() {
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 md:p-8">
       <div className="grid gap-5 sm:grid-cols-2">
-        <label className="block text-sm font-medium text-slate-700">First name *
+        <label className="block text-sm font-medium text-slate-700">First name <span className="text-red-500">*</span>
           <input className={`${field} mt-1.5 ${border("firstName")}`} {...register("firstName", { required: "First name is required" })} />
           <Err name="firstName" />
         </label>
-        <label className="block text-sm font-medium text-slate-700">Last name *
+        <label className="block text-sm font-medium text-slate-700">Last name <span className="text-red-500">*</span>
           <input className={`${field} mt-1.5 ${border("lastName")}`} {...register("lastName", { required: "Last name is required" })} />
           <Err name="lastName" />
         </label>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
-        <label className="block text-sm font-medium text-slate-700">Email *
+        <label className="block text-sm font-medium text-slate-700">Email <span className="text-red-500">*</span>
           <input type="email" className={`${field} mt-1.5 ${border("email")}`}
             {...register("email", { required: "Email is required", pattern: { value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/, message: "Enter a valid email" } })} />
           <Err name="email" />
@@ -48,11 +48,11 @@ export default function ContactForm() {
           <input type="tel" className={`${field} mt-1.5 ${border("phone")}`} {...register("phone")} />
         </label>
       </div>
-      <label className="block text-sm font-medium text-slate-700">Subject *
+      <label className="block text-sm font-medium text-slate-700">Subject <span className="text-red-500">*</span>
         <input className={`${field} mt-1.5 ${border("subject")}`} {...register("subject", { required: "Subject is required" })} />
         <Err name="subject" />
       </label>
-      <label className="block text-sm font-medium text-slate-700">Message *
+      <label className="block text-sm font-medium text-slate-700">Message <span className="text-red-500">*</span>
         <textarea rows={6} className={`${field} mt-1.5 resize-y ${border("message")}`}
           {...register("message", { required: "Message is required", minLength: { value: 10, message: "Please write at least 10 characters" } })} />
         <Err name="message" />
